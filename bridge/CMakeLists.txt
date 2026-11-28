@@ -80,6 +80,7 @@ add_executable(anland-re ${ANLAND_RE_SOURCES})
 target_include_directories(anland-re PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src
   ${CMAKE_CURRENT_SOURCE_DIR}/../common
+  ${CMAKE_CURRENT_SOURCE_DIR}/vendor/anland/libdisplay_daemon
   # Checked-in MsQuic v2.6.4 API headers (byte-identical to the pinned tag).
   ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/msquic
 )
