@@ -599,10 +599,10 @@ std::string Bridge::tcp_status_line() {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "ALR1 OK width=%u height=%u codec=%s hdr=%u fps=%u bitrate=%u "
-                  "frames=%u dropped=%u clients=%u uptime=%llu",
+                  "frames=%u dropped=%u clients=%u udp_port=%u uptime=%llu",
                   status.width, status.height, codec_name(static_cast<Codec>(status.codec)),
                   status.hdr, status.fps, status.bitrate_kbps, status.frames_sent,
-                  status.frames_dropped, status.clients,
+                  status.frames_dropped, status.clients, config_.udp_port,
                   static_cast<unsigned long long>(status.uptime_ms));
     return std::string(buffer);
 }

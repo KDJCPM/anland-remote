@@ -115,7 +115,7 @@ Commands:
 | Command | Arguments | Meaning |
 |---|---|---|
 | `HELLO` | `client=<name>` | liveness / version check |
-| `STATUS` | — | returns `width`, `height`, `codec`, `hdr`, `fps`, `bitrate`, `frames`, `dropped`, `clients`, `uptime` |
+| `STATUS` | — | returns `width`, `height`, `codec`, `hdr`, `fps`, `bitrate`, `frames`, `dropped`, `clients`, `udp_port`, `uptime` |
 | `SET` | `resolution=auto\|WxH`, `hdr=0\|1`, `codec=h264\|hevc`, `bitrate=<kbps>`, `fps=<n>` | reconfigure the encode pipeline (may restart the Anland consumer) |
 | `SET` | `foreground=off\|focused\|session`, `stops=<comma-separated>` | foreground scheduling |
 | `KEYFRAME` | — | force an IDR on the next frame |

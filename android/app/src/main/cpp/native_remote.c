@@ -2889,7 +2889,7 @@ static void *event_thread_func(void *arg)
         return NULL;
     }
     JNIEnv *env = NULL;
-    if ((*g_jvm)->AttachCurrentThread(g_jvm, (void **)&env, NULL) != JNI_OK ||
+    if ((*g_jvm)->AttachCurrentThread(g_jvm, (JNIEnv **)&env, NULL) != JNI_OK ||
         !env) {
         LOGE("event thread: AttachCurrentThread failed");
         return NULL;
