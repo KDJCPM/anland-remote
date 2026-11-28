@@ -385,10 +385,10 @@ bool CapturePipeline::run_capture(const PipelineConfig& cfg, uint64_t generation
             std::lock_guard<std::mutex> lock(cfg_mutex_);
             if (pending_generation_ != generation) return true;
         }
-        if (fallback_.load()) {
-            logf("capture: Anland consumer fell back; reconnecting");
-            return false;
-        }
+        /* Do NOT treat the library's initial fallback state as a failure here:
+         * select_dmabuf() below is what drives the fallback -> active handshake
+         * (FDS_READY from the daemon).  Returning early here made the bridge
+         * reconnect forever as soon as it saw the initial state. */
         if (buffer_count_ == 0 || buffers_.size() < static_cast<size_t>(buffer_count_)) {
             logf("capture: buffer set disappeared");
             return false;

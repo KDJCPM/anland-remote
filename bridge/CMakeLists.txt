@@ -93,6 +93,8 @@ if(DEFINED msquic_SOURCE_DIR AND EXISTS "${msquic_SOURCE_DIR}/src/inc/quic_sal_s
 endif()
 target_include_directories(anland-re PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/compat)
 target_compile_options(anland-re PRIVATE -Wall -Wextra)
+# Keep symbols available for the crash backtrace handler.
+target_link_options(anland-re PRIVATE -rdynamic)
 target_link_libraries(anland-re PRIVATE
   anland_vendor
   Threads::Threads
