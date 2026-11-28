@@ -424,8 +424,13 @@ bool CapturePipeline::run_capture(const PipelineConfig& cfg, uint64_t generation
             continue;
         }
         if (fence < 0 && fallback_.load()) {
-            logf("capture: Anland consumer fell back while waiting for a frame");
-            return false;
+            /* The library re-deposits its fds and can leave fallback by itself on
+             * the next select_dmabuf(); keep the same consumer instead of tearing
+             * it down.  Recreating it would churn the daemon/producer pairing and
+             * can cause a reconnect storm. */
+            logf("capture: Anland consumer fell back; waiting for re-handshake");
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
         }
         if (fence >= 0) {
             const bool ready = wait_fence(fence, 1000);
@@ -600,8 +605,10 @@ bool CapturePipeline::poll_output(int timeout_ms, const OutputEventFn& handler) 
     std::memset(&event, 0, sizeof(event));
     const int result = ::poll_output_event(ctx_, &event, timeout_ms);
     if (result < 0) {
-        logf("output: Anland data channel desync/error; forcing consumer reconnect");
-        fallback_.store(true);
+        /* poll_output_event already marks the library's fallback state on a
+         * transport error/HUP.  The capture loop drives the re-handshake; do not
+         * force an extra reconnect from this thread. */
+        logf("output: Anland data channel desync/error");
         return false;
     }
     if (result == 0) return false;
