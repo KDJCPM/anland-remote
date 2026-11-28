@@ -88,17 +88,18 @@
 #define REMOTE_DEFAULT_REFRESH_MHZ 60000u
 
 /* QUIC reliable video stream: largest single framed message we accept. */
-#define MAX_RELIABLE_FRAME         (16u * 1024u * 1024u)
+#define MAX_RELIABLE_FRAME         ALR_MAX_VIDEO_FRAME
 #define MAX_VIDEO_EXTRADATA        (1024u * 1024u)
-#define MAX_CONTROL_MESSAGE        (1024u * 1024u)
-#define MAX_CLIPBOARD_TEXT         (1024u * 1024u)
+#define MAX_CONTROL_MESSAGE        ALR_MAX_CONTROL_PAYLOAD
+#define MAX_KEYBOARD_MESSAGE       (ALR_MAX_CLIPBOARD_PAYLOAD + 4096u)
+#define MAX_CLIPBOARD_TEXT         ALR_MAX_CLIPBOARD_PAYLOAD
 #define MAX_TEXT_INPUT             (1024u * 1024u)
 
 /* QUIC datagram reassembly caps. */
 #define DGRAM_MAX_FRAMES           8
-#define DGRAM_MAX_FRAGS            512
-#define DGRAM_MAX_FRAG_COUNT       512
-#define DGRAM_MAX_FRAME_BYTES      (1024u * 1024u)
+#define DGRAM_MAX_FRAGS            4096
+#define DGRAM_MAX_FRAG_COUNT       4096
+#define DGRAM_MAX_FRAME_BYTES      ALR_MAX_DATAGRAM_FRAME
 
 /* Decode queue caps. */
 #define DEC_QUEUE_MAX_ITEMS        32
@@ -668,8 +669,8 @@ static void request_keyframe(struct remote_state *s, bool force)
     if (s->api && s->control_stream) {
         uint64_t now = mono_ms();
         uint64_t last = s->last_keyframe_req_ms;
-        if (force || last == 0 ||
-            now - last >= (uint64_t)KEYFRAME_REQ_MIN_INTERVAL) {
+        (void)force; /* even a forced request must not burst-restart the bridge */
+        if (last == 0 || now - last >= (uint64_t)KEYFRAME_REQ_MIN_INTERVAL) {
             s->last_keyframe_req_ms = now;
             uint64_t seq = s->control_seq++;
             (void)stream_send_frame(s->api, s->control_stream,
@@ -1033,6 +1034,22 @@ static bool dgram_deliver_locked(struct remote_state *s, struct dgram_slot *slot
     return ok;
 }
 
+/* Deliver every complete access unit that is next in sequence.  Returns false
+ * if allocating the access unit failed (the caller then resyncs on a keyframe). */
+static bool dgram_drain_locked(struct remote_state *s)
+{
+    for (;;) {
+        struct dgram_slot *next = dgram_find_slot_locked(s, s->dg_next_seq);
+        if (!next || !next->complete)
+            return true;
+        bool ok = dgram_deliver_locked(s, next);
+        dgram_slot_free(next);
+        s->dg_next_seq++;
+        if (!ok)
+            return false;
+    }
+}
+
 /*
  * Handle one QUIC datagram.  Runs on an MsQuic worker thread: it copies the
  * datagram immediately (the QUIC_BUFFER lifetime ends with the callback) and
@@ -1050,17 +1067,25 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
     if (h.magic != ALR_DGRAM_MAGIC || h.version != ALR_PROTOCOL_VERSION)
         return;
     if (h.payload_size > len - sizeof(h) ||
-        h.payload_size != len - sizeof(h))
+        h.payload_size != len - sizeof(h)) {
+        request_keyframe(s, false);
         return;
+    }
     /* QUIC datagrams are single-packet by definition; keep the fragment size
      * inside the 16-bit lens storage and well below any MTU. */
-    if (h.payload_size == 0 || h.payload_size > 4096)
+    if (h.payload_size == 0 || h.payload_size > 8192) {
+        request_keyframe(s, false);
         return;
+    }
     if (h.frag_count == 0 || h.frag_index >= h.frag_count ||
-        h.frag_count > DGRAM_MAX_FRAG_COUNT)
+        h.frag_count > DGRAM_MAX_FRAG_COUNT) {
+        request_keyframe(s, false);
         return;
-    if (h.frame_size == 0 || h.frame_size > DGRAM_MAX_FRAME_BYTES)
+    }
+    if (h.frame_size == 0 || h.frame_size > DGRAM_MAX_FRAME_BYTES) {
+        request_keyframe(s, false);
         return;
+    }
     /* Keyframes are never carried as datagrams. */
     if (h.flags & ALR_DGRAM_FLAG_KEYFRAME)
         return;
@@ -1069,11 +1094,11 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
     bool need_keyframe = false;
 
     pthread_mutex_lock(&s->dgram_lock);
-    if (s->dg_discard) {
-        pthread_mutex_unlock(&s->dgram_lock);
-        return;
-    }
-    if (!s->dg_started) {
+    /* While waiting for the reliable keyframe we still buffer datagrams: the
+     * bridge may send K+1 before the keyframe K finishes on the reliable
+     * stream.  Throwing them away here used to turn the unavoidable keyframe
+     * delivery race into a permanent "gap" and a keyframe-request storm. */
+    if (!s->dg_started && !s->dg_discard) {
         s->dg_started = true;
         s->dg_next_seq = h.seq;
     }
@@ -1126,24 +1151,14 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
         slot->complete = true;
     }
 
-    /* Deliver complete access units in seq order. */
-    for (;;) {
-        struct dgram_slot *next = dgram_find_slot_locked(s, s->dg_next_seq);
-        if (!next || !next->complete)
-            break;
-        bool ok = dgram_deliver_locked(s, next);
-        dgram_slot_free(next);
-        s->dg_next_seq++;
-        if (!ok) {
-            need_keyframe = true;
-            break;
-        }
+    if (s->dg_discard) {
+        /* Keyframe not seen yet.  Keep the reassembled future frames bounded;
+         * the keyframe handler anchors the stream and drains them in order. */
+        goto out;
     }
 
-    if (need_keyframe) {
-        dgram_free_all_locked(s);
-        s->dg_started = false;
-        s->dg_discard = true;
+    if (!dgram_drain_locked(s)) {
+        need_keyframe = true;
     } else {
         /* A frame newer than the next expected seq completed while the next
          * expected one is missing: non-key frames are lost, ask for an IDR. */
@@ -1153,9 +1168,6 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
                 (int32_t)(candidate->seq - s->dg_next_seq) > 0) {
                 LOGW("video datagram gap at seq %u (have %u); requesting keyframe",
                      s->dg_next_seq, candidate->seq);
-                dgram_free_all_locked(s);
-                s->dg_started = false;
-                s->dg_discard = true;
                 need_keyframe = true;
                 break;
             }
@@ -1176,15 +1188,45 @@ out:
         request_keyframe(s, false);
 }
 
-/* Reset the datagram state from the reliable keyframe: it is the new anchor. */
-static void dgram_anchor_keyframe_locked(struct remote_state *s, uint64_t seq)
+/* Reset the datagram state from the reliable keyframe: it is the new anchor.
+ * Frames received ahead of the keyframe are kept only when they are newer than
+ * it, then delivered in order.  Returns false when the stream cannot be
+ * anchored without another keyframe. */
+static bool dgram_anchor_keyframe_locked(struct remote_state *s, uint64_t seq)
 {
-    dgram_free_all_locked(s);
+    const uint32_t key_seq = (uint32_t)seq;
+    for (int i = 0; i < DGRAM_MAX_FRAMES; i++) {
+        struct dgram_slot *slot = &s->dgram[i];
+        if (!slot->used) continue;
+        if ((int32_t)(slot->seq - key_seq) <= 0)
+            dgram_slot_free(slot);
+    }
     s->dg_started = true;
     s->dg_discard = false;
-    s->dg_next_seq = (uint32_t)seq + 1u;
-    if ((uint64_t)s->dg_next_seq < seq) /* 32-bit wrap: restart from scratch */
+    s->dg_next_seq = key_seq + 1u;
+    if ((uint64_t)s->dg_next_seq < seq) { /* 32-bit wrap: restart from scratch */
+        dgram_free_all_locked(s);
         s->dg_started = false;
+        s->dg_discard = true;
+        return false;
+    }
+    if (!dgram_drain_locked(s)) {
+        dgram_free_all_locked(s);
+        s->dg_started = false;
+        s->dg_discard = true;
+        return false;
+    }
+    for (int i = 0; i < DGRAM_MAX_FRAMES; i++) {
+        struct dgram_slot *slot = &s->dgram[i];
+        if (slot->used && slot->complete &&
+            (int32_t)(slot->seq - s->dg_next_seq) > 0) {
+            dgram_free_all_locked(s);
+            s->dg_started = false;
+            s->dg_discard = true;
+            return false;
+        }
+    }
+    return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1238,8 +1280,15 @@ static void stream_rx_reset_all(struct remote_state *s)
 
 static size_t stream_buffer_max(int kind)
 {
-    return kind == RSTREAM_VIDEO ? (MAX_RELIABLE_FRAME + sizeof(struct alr_frame_hdr))
-                                 : MAX_CONTROL_MESSAGE;
+    switch (kind) {
+    case RSTREAM_VIDEO:
+        return MAX_RELIABLE_FRAME + sizeof(struct alr_frame_hdr);
+    case RSTREAM_KEYBOARD:
+        return MAX_KEYBOARD_MESSAGE;
+    case RSTREAM_CONTROL:
+    default:
+        return MAX_CONTROL_MESSAGE;
+    }
 }
 
 static size_t stream_max_payload(int kind)
@@ -1526,11 +1575,13 @@ static void video_on_message(struct remote_state *s,
              * dgram_lock here keeps the keyframe ahead of any concurrently
              * arriving datagram in the decode queue. */
             pthread_mutex_lock(&s->dgram_lock);
-            dgram_anchor_keyframe_locked(s, h->seq);
+            /* Queue the keyframe before the buffered deltas so MediaCodec sees
+             * the IDR first. */
             queued = decode_enqueue_frame(s, payload, h->size, h->pts_us, h->seq,
                                           true);
+            if (queued)
+                queued = dgram_anchor_keyframe_locked(s, h->seq);
             if (!queued) {
-                /* No anchor without a keyframe in the decoder queue. */
                 dgram_free_all_locked(s);
                 s->dg_started = false;
                 s->dg_discard = true;

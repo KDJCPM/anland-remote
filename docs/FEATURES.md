@@ -9,7 +9,7 @@ implementation.
 | Anland v3 → network bridge, composition on bridge host | `bridge/` | `anland-re` is an Anland v3 Consumer; GBM dmabuf capture + ffmpeg encode |
 | `anland-re` CLI (`--sock`, `--alre-ip`, `--alre-port`, `--udp` and `-c` form, defaults) | `bridge/src/config.*` | exact defaults per request |
 | Android 12+ | `android/app/build.gradle` | `minSdk 31` |
-| Anland app as template | `android/` | copied from `SuperTurtleDev/anland` `legacy` branch, package `com.anland.consumer` |
+| Anland app as template | `android/` | copied from `SuperTurtleDev/anland` `legacy` branch, Java package `com.anland.consumer`, application id `com.anland.remote` |
 | Multi-touch | UDP InputEvent batch | all active pointers, `TOUCH_FRAME` batches |
 | Touchpad mode | existing `Touchpad.java` | relative motion, tap/scroll/right-click/drag; output over UDP pointer events |
 | Keyboard & key bindings (all) | existing `SettingsActivity`, `VirtualKeyboardView`, `Hud*` | HUD editor, chords, soft keyboard, accessibility interception unchanged; key events over QUIC reliable stream |

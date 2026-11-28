@@ -552,6 +552,26 @@ void QuicServer::handle_connection_event(ConnCtx* ctx, QUIC_CONNECTION_EVENT* ev
             stream_ctx->handle = stream;
             stream_ctx->conn = ctx;
             stream_ctx->kind = StreamCtx::Kind::Unknown;
+            /* The client opens its two bidirectional streams in protocol order:
+             * control first, keyboard second.  Classifying on stream-open (as
+             * well as on the first frame) lets desktop clipboard updates flow
+             * even when the phone clipboard is empty and the keyboard stream is
+             * still idle.  Unidirectional client streams are not part of v1. */
+            const bool unidirectional =
+                (event->PEER_STREAM_STARTED.Flags &
+                 QUIC_STREAM_OPEN_FLAG_UNIDIRECTIONAL) != 0;
+            if (!unidirectional) {
+                std::lock_guard<std::mutex> lock(api_mutex_);
+                if (control_stream_ == nullptr) {
+                    stream_ctx->kind = StreamCtx::Kind::Control;
+                    control_stream_ = stream_ctx;
+                } else if (keyboard_stream_ == nullptr) {
+                    stream_ctx->kind = StreamCtx::Kind::Keyboard;
+                    keyboard_stream_ = stream_ctx;
+                } else {
+                    logf("QUIC: unexpected third bidirectional client stream");
+                }
+            }
             api_->SetCallbackHandler(stream,
                                      reinterpret_cast<void*>(&QuicServer::stream_callback),
                                      stream_ctx);
@@ -638,7 +658,14 @@ void QuicServer::handle_stream_event(StreamCtx* ctx, QUIC_STREAM_EVENT* event) {
         }
         case QUIC_STREAM_EVENT_SEND_COMPLETE: {
             auto* buffer = static_cast<SendBuf*>(event->SEND_COMPLETE.ClientContext);
-            if (buffer != nullptr) free_send_buffer(buffer);
+            if (buffer != nullptr) {
+                if (buffer->ack_keyframe) {
+                    std::lock_guard<std::mutex> lock(kf_ack_mutex_);
+                    kf_ack_done_ = true;
+                    kf_ack_cv_.notify_all();
+                }
+                free_send_buffer(buffer);
+            }
             break;
         }
         case QUIC_STREAM_EVENT_PEER_SEND_SHUTDOWN:
@@ -822,7 +849,8 @@ void QuicServer::handle_keyboard_frame(StreamCtx* ctx, const struct alr_frame_hd
 /* ------------------------------------------------------------------ */
 bool QuicServer::stream_send_payload(HQUIC stream, uint16_t type, uint32_t flags,
                                      uint64_t seq, int64_t pts_us,
-                                     std::vector<uint8_t>&& payload) {
+                                     std::vector<uint8_t>&& payload,
+                                     bool ack_on_complete) {
     if (api_ == nullptr || stream == nullptr) return false;
     auto* buffer = new SendBuf();
     std::memset(&buffer->hdr, 0, sizeof(buffer->hdr));
@@ -834,6 +862,7 @@ bool QuicServer::stream_send_payload(HQUIC stream, uint16_t type, uint32_t flags
     buffer->hdr.seq = seq;
     buffer->hdr.pts_us = pts_us;
     buffer->payload = std::move(payload);
+    buffer->ack_keyframe = ack_on_complete;
     buffer->buffer_count = 1;
     buffer->buffers[0].Length = static_cast<uint32_t>(sizeof(struct alr_frame_hdr));
     buffer->buffers[0].Buffer = reinterpret_cast<uint8_t*>(&buffer->hdr);
@@ -931,7 +960,11 @@ bool QuicServer::send_consumer_var(uint32_t var, uint32_t value) {
 bool QuicServer::send_clipboard_data(const std::vector<uint8_t>& payload) {
     std::lock_guard<std::mutex> lock(api_mutex_);
     if (keyboard_stream_ == nullptr) return false;
-    if (payload.size() > ALR_MAX_FRAME_PAYLOAD) return false;
+    if (payload.size() > ALR_MAX_CLIPBOARD_PAYLOAD) {
+        logf("QUIC: clipboard payload too large (%zu bytes); dropped",
+             payload.size());
+        return false;
+    }
     std::vector<uint8_t> copy(payload);
     return stream_send_payload(keyboard_stream_->handle, ALR_MSG_CLIPBOARD_DATA, 0,
                                next_msg_seq_.fetch_add(1), 0, std::move(copy));
@@ -1020,7 +1053,11 @@ void QuicServer::sender_main() {
                 size_t keyframe_bytes = frame.data.size();
                 const uint64_t keyframe_seq = frame.seq;
                 std::lock_guard<std::mutex> lock(api_mutex_);
-                if (video_stream_ != nullptr) {
+                const bool size_ok = keyframe_bytes <= ALR_MAX_VIDEO_FRAME;
+                if (video_stream_ != nullptr && !size_ok) {
+                    logf("QUIC: keyframe too large (%zu bytes > %u); dropped",
+                         keyframe_bytes, (unsigned)ALR_MAX_VIDEO_FRAME);
+                } else if (video_stream_ != nullptr) {
                     const bool config_matches =
                         config_valid_ && latest_config_.generation == frame.config_generation;
                     const bool hdr_ready = !frame.hdr || hdr_valid_;
@@ -1033,10 +1070,21 @@ void QuicServer::sender_main() {
                     } else if (inflight_stream_bytes_.load() > kMaxVideoBackpressureBytes) {
                         vlogf("QUIC: reliable stream is backed up; dropping keyframe");
                     } else {
+                        {
+                            std::lock_guard<std::mutex> lock(kf_ack_mutex_);
+                            kf_ack_pending_ = true;
+                            kf_ack_done_ = false;
+                        }
                         sent = stream_send_payload(
                             video_stream_->handle, ALR_MSG_VIDEO_FRAME,
                             ALR_VIDEO_FLAG_KEYFRAME | (frame.hdr ? ALR_VIDEO_FLAG_HDR : 0),
-                            frame.seq, frame.pts_us, std::move(frame.data));
+                            frame.seq, frame.pts_us, std::move(frame.data), true);
+                        if (sent) {
+                            std::unique_lock<std::mutex> lock(kf_ack_mutex_);
+                            kf_ack_cv_.wait_for(lock, std::chrono::milliseconds(500),
+                                                [this] { return kf_ack_done_; });
+                            kf_ack_pending_ = false;
+                        }
                     }
                 }
                 if (sent) {
@@ -1129,6 +1177,10 @@ bool QuicServer::send_datagram_frame(const EncodedFrame& frame) {
     const size_t frame_size = frame.data.size();
     size_t fragment_count = (frame_size + fragment_size - 1) / fragment_size;
     if (fragment_count == 0) fragment_count = 1;
+    if (frame_size > ALR_MAX_DATAGRAM_FRAME) {
+        stat_frames_dropped_.fetch_add(1);
+        return false;
+    }
     if (fragment_count > 65535) {
         stat_frames_dropped_.fetch_add(1);
         return false;

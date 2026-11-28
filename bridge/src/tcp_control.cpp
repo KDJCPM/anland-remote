@@ -165,8 +165,8 @@ void TcpControl::stop() {
         std::lock_guard<std::mutex> lock(clients_mutex_);
         for (int fd : client_fds_) ::shutdown(fd, SHUT_RDWR);
     }
-    for (std::thread& thread : client_threads_) {
-        if (thread.joinable()) thread.join();
+    for (ClientThread& entry : client_threads_) {
+        if (entry.thread.joinable()) entry.thread.join();
     }
     client_threads_.clear();
 }
@@ -195,7 +195,19 @@ void TcpControl::accept_loop() {
                 std::lock_guard<std::mutex> lock(clients_mutex_);
                 client_fds_.insert(client_fd);
             }
-            client_threads_.emplace_back(&TcpControl::serve_client, this, client_fd);
+            /* Reap finished one-shot clients so a settings session does not
+             * accumulate joinable threads for the life of the bridge. */
+            for (auto it = client_threads_.begin(); it != client_threads_.end();) {
+                if (it->done && it->done->load()) {
+                    if (it->thread.joinable()) it->thread.join();
+                    it = client_threads_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            auto done = std::make_shared<std::atomic<bool>>(false);
+            client_threads_.push_back(ClientThread{
+                std::thread(&TcpControl::serve_client, this, client_fd, done), done});
         }
     }
 }
@@ -207,7 +219,8 @@ bool TcpControl::send_response(int client_fd, const std::string& response) {
     return send_all(client_fd, line.data(), line.size());
 }
 
-void TcpControl::serve_client(int client_fd) {
+void TcpControl::serve_client(int client_fd,
+                              std::shared_ptr<std::atomic<bool>> done) {
     std::string buffer;
     int64_t last_activity_ms = 0;
     {
@@ -292,6 +305,7 @@ void TcpControl::serve_client(int client_fd) {
         client_fds_.erase(client_fd);
     }
     ::close(client_fd);
+    if (done) done->store(true);
 }
 
 }  // namespace alr

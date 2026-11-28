@@ -98,6 +98,12 @@ struct alr_frame_hdr {
 } __attribute__((packed));
 
 #define ALR_MAX_FRAME_PAYLOAD (64u * 1024u * 1024u)
+/* Per-channel payload caps shared by both implementations.  They keep a
+ * corrupt/hostile length from aborting an otherwise healthy session. */
+#define ALR_MAX_VIDEO_FRAME     (16u * 1024u * 1024u)
+#define ALR_MAX_CONTROL_PAYLOAD (64u * 1024u)
+#define ALR_MAX_CLIPBOARD_PAYLOAD (1024u * 1024u)
+#define ALR_MAX_DATAGRAM_FRAME  (4u * 1024u * 1024u)
 #define ALR_INPUT_MAX_EVENTS 8
 #define ALR_DGRAM_MAX_PAYLOAD 1100u
 #define ALR_TCP_MAX_LINE 1024u

@@ -19,8 +19,9 @@ protocols have separate socket namespaces. The bare UDP touch port is chosen by
 the bridge and returned to the app in `HELLO_RESP.udp_port`, so Android never
 needs to know the `--udp` value in advance.
 
-The bridge binds `--alre-ip` and `--udp` on `0.0.0.0` by default. The QUIC
-listener advertises `ALPN = "anland-remote/1"`.
+Protocol v1 is IPv4-only: `--alre-ip` must be an IPv4 literal. The bridge
+binds `--alre-ip` and `--udp` on `0.0.0.0` by default. The QUIC listener
+advertises `ALPN = "anland-remote/1"`.
 
 ## 2. QUIC streams
 

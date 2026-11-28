@@ -43,7 +43,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.anland.consumer"
+        applicationId "com.anland.remote"
         // The remote transport uses the NDK MediaCodec surface path, the MsQuic
         // prebuilt client and ANativeWindow_setBuffersDataSpace, all of which are
         // unconditionally available on API 31+.

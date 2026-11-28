@@ -111,6 +111,7 @@ private:
         QUIC_BUFFER buffers[2];
         uint32_t buffer_count = 1;
         uint32_t total_bytes = 0;
+        bool ack_keyframe = false;
     };
     struct DgramBuf {
         std::vector<uint8_t> data;
@@ -162,7 +163,8 @@ private:
 
     /* Sending helpers; the caller must hold api_mutex_ where noted. */
     bool stream_send_payload(HQUIC stream, uint16_t type, uint32_t flags, uint64_t seq,
-                             int64_t pts_us, std::vector<uint8_t>&& payload);
+                             int64_t pts_us, std::vector<uint8_t>&& payload,
+                             bool ack_on_complete = false);
     bool send_control_locked(uint16_t type, uint32_t flags, uint64_t seq, int64_t pts_us,
                              const void* payload, size_t size);
     bool send_video_config_locked();
@@ -220,6 +222,12 @@ private:
     std::deque<VideoItem*> video_queue_;
     std::thread sender_thread_;
     std::atomic<bool> sender_stop_{false};
+    /* The sender holds datagrams until the keyframe that anchors them has been
+     * acknowledged by MsQuic, so the client buffers at most a few deltas. */
+    std::mutex kf_ack_mutex_;
+    std::condition_variable kf_ack_cv_;
+    bool kf_ack_pending_ = false;
+    bool kf_ack_done_ = false;
     uint64_t config_sent_generation_ = 0;
     bool config_valid_ = false;
     VideoConfigInfo latest_config_;

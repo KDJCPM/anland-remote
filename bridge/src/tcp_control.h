@@ -15,6 +15,7 @@
 #define ALR_TCP_CONTROL_H
 
 #include <atomic>
+#include <memory>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -52,7 +53,11 @@ public:
 
 private:
     void accept_loop();
-    void serve_client(int client_fd);
+    struct ClientThread {
+        std::thread thread;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
+    void serve_client(int client_fd, std::shared_ptr<std::atomic<bool>> done);
     bool send_response(int client_fd, const std::string& response);
 
     std::string ip_;
@@ -64,7 +69,7 @@ private:
 
     std::mutex clients_mutex_;
     std::set<int> client_fds_;
-    std::vector<std::thread> client_threads_;
+    std::vector<ClientThread> client_threads_;
 };
 
 }  // namespace alr

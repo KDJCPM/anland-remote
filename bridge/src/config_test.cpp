@@ -80,6 +80,7 @@ void test_errors() {
     CHECK(parse({"--alre-port", "0"}).action == alr::ConfigAction::Error);
     CHECK(parse({"--alre-port", "70000"}).action == alr::ConfigAction::Error);
     CHECK(parse({"--alre-ip", "not-an-ip"}).action == alr::ConfigAction::Error);
+    CHECK(parse({"--alre-ip", "::"}).action == alr::ConfigAction::Error);
     CHECK(parse({"--cert", "/tmp/c.pem"}).action == alr::ConfigAction::Error);
     CHECK(parse({"--alre-port", "8081"}).action == alr::ConfigAction::Error);
     CHECK(parse({"-c", "bogus:1"}).action == alr::ConfigAction::Error);

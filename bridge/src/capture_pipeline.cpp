@@ -301,7 +301,7 @@ bool CapturePipeline::setup_consumer(const PipelineConfig& cfg) {
         return false;
     }
 
-    const uint32_t drm_format = cfg.hdr ? DRM_FORMAT_XRGB2101010 : DRM_FORMAT_XRGB8888;
+    const uint32_t drm_format = cfg.hdr ? DRM_FORMAT_ABGR2101010 : DRM_FORMAT_XRGB8888;
     std::string error;
     std::vector<GbmDevice::Buffer> new_buffers;
     if (!gbm_.allocate(cfg.width, cfg.height, drm_format, kNumCaptureBuffers,
@@ -428,9 +428,15 @@ bool CapturePipeline::run_capture(const PipelineConfig& cfg, uint64_t generation
             return false;
         }
         if (fence >= 0) {
-            if (!wait_fence(fence, 1000))
-                logf("capture: render fence wait timed out");
+            const bool ready = wait_fence(fence, 1000);
             ::close(fence);
+            if (!ready) {
+                /* The producer may still be writing this buffer.  Never encode
+                 * a torn frame; skip it and advance to the next buffer. */
+                logf("capture: render fence wait timed out; dropping frame");
+                index = (index + 1) % static_cast<int>(buffer_count_);
+                continue;
+            }
         }
 
         const GbmDevice::Buffer& buffer = buffers_[static_cast<size_t>(index)];
@@ -593,7 +599,12 @@ bool CapturePipeline::poll_output(int timeout_ms, const OutputEventFn& handler) 
     struct OutputEvent event;
     std::memset(&event, 0, sizeof(event));
     const int result = ::poll_output_event(ctx_, &event, timeout_ms);
-    if (result <= 0) return false;
+    if (result < 0) {
+        logf("output: Anland data channel desync/error; forcing consumer reconnect");
+        fallback_.store(true);
+        return false;
+    }
+    if (result == 0) return false;
 
     if (event.type == OUTPUT_TYPE_CLIPBOARD) {
         const uint64_t size = event.clipboard.size;

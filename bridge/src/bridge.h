@@ -88,6 +88,7 @@ private:
     struct alr_status build_status() const;
     struct alr_hdr_metadata build_hdr_metadata() const;
     void publish_encoder_config();
+    bool request_keyframe_coalesced();
 
     Config config_;
     FfmpegCapabilities ffmpeg_caps_;
@@ -104,6 +105,12 @@ private:
     PipelineConfig config_default_;
 
     std::atomic<bool> stopping_{false};
+
+    /* IDR requests can arrive from the control worker, TCP and HELLO at almost
+     * the same time.  Rebuilding the ffmpeg child for each one would stall the
+     * stream, so coalesce them into at most one restart per interval. */
+    std::mutex keyframe_mutex_;
+    int64_t last_keyframe_us_ = 0;
 
     /* Control-message worker (HELLO / keyframe / ping / disconnect). */
     std::mutex control_mutex_;

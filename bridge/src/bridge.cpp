@@ -174,18 +174,20 @@ bool Bridge::init() {
         logf("fatal: %s", error.c_str());
         return false;
     }
-    pipeline_.start(config_default_);
-
     quic_.set_handler(this);
     QuicServerOptions quic_options;
     quic_options.alre_ip = config_.alre_ip;
     quic_options.alre_port = config_.alre_port;
     quic_options.cert_file = config_.cert_file;
     quic_options.key_file = config_.key_file;
+    /* Start QUIC before the encoder/capture threads: when no --cert/--key is
+     * supplied, QuicServer generates one with a forked openssl child.  Forking
+     * a multithreaded process can deadlock on malloc locks. */
     if (!quic_.start(quic_options, error)) {
         logf("fatal: %s", error.c_str());
         return false;
     }
+    pipeline_.start(config_default_);
 
     udp_.set_sink([this](InputBatch&& batch) { enqueue_input(std::move(batch)); });
     if (!udp_.start(error)) {
@@ -348,10 +350,16 @@ void Bridge::control_main() {
             case ControlJobType::Hello:
                 handle_hello(job.connection_id, job.hello, job.seq);
                 break;
-            case ControlJobType::Keyframe:
+            case ControlJobType::Keyframe: {
                 logf("keyframe requested by client");
-                encoder_.request_keyframe();
+                /* Retry a transient StreamOpen/Start failure: without this the
+                 * session would never receive video because the client only
+                 * sends HELLO once. */
+                const uint64_t id = quic_.active_connection_id();
+                if (id != 0) quic_.start_video_stream(id);
+                request_keyframe_coalesced();
                 break;
+            }
             case ControlJobType::Ping:
                 quic_.send_pong(job.seq, job.pts_us);
                 break;
@@ -395,7 +403,7 @@ void Bridge::input_main() {
 
 void Bridge::output_main() {
     while (!output_stopping_.load()) {
-        pipeline_.poll_output(
+        const bool handled = pipeline_.poll_output(
             200, [this](const struct OutputEvent& event,
                         const std::vector<uint8_t>& payload) -> bool {
                 switch (event.type) {
@@ -414,6 +422,10 @@ void Bridge::output_main() {
                         return false;
                 }
             });
+        /* poll_output returns immediately while the consumer is down or the
+         * test pattern is active; do not spin a core during reconnect. */
+        if (!handled)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 }
 
@@ -427,10 +439,15 @@ PipelineConfig Bridge::desired_config_for_hello(
         std::lock_guard<std::mutex> lock(state_mutex_);
         want = config_current_;
     }
-    if (request.width != 0 && request.height != 0) {
+    /* 0 means "bridge default", not "whatever the previous session used". */
+    if (request.width != 0)
         want.width = request.width;
+    else
+        want.width = config_default_.width;
+    if (request.height != 0)
         want.height = request.height;
-    }
+    else
+        want.height = config_default_.height;
     if (request.refresh_mhz != 0) {
         want.refresh_mhz = std::min<uint32_t>(request.refresh_mhz, 1000000);
         uint32_t fps = want.refresh_mhz / 1000;
@@ -505,7 +522,14 @@ void Bridge::handle_hello(uint64_t connection_id, const struct alr_hello_req& re
         actual = config_current_;
     }
 
-    udp_.set_peer_ip(quic_.peer_ip());
+    {
+        const std::string peer_ip = quic_.peer_ip();
+        if (peer_ip.empty())
+            logf("HELLO: QUIC peer address is not available yet; touch UDP stays "
+                 "unpinned until the next HELLO/address update");
+        else
+            udp_.set_peer_ip(peer_ip);
+    }
 
     struct alr_hello_resp resp;
     std::memset(&resp, 0, sizeof(resp));
@@ -529,7 +553,7 @@ void Bridge::handle_hello(uint64_t connection_id, const struct alr_hello_req& re
     if (actual.hdr) quic_.publish_hdr_metadata(build_hdr_metadata());
     publish_encoder_config();
     quic_.send_status(build_status());
-    encoder_.request_keyframe();
+    request_keyframe_coalesced();
 
     logf("HELLO: client -> %ux%u@%u codec=%s hdr=%d udp=%u", actual.width, actual.height,
          actual.fps, codec_name(actual.codec), actual.hdr ? 1 : 0, config_.udp_port);
@@ -549,6 +573,18 @@ void Bridge::publish_encoder_config() {
 /* ------------------------------------------------------------------ */
 /* Status / HDR metadata.                                              */
 /* ------------------------------------------------------------------ */
+bool Bridge::request_keyframe_coalesced() {
+    const int64_t now = steady_now_us();
+    {
+        std::lock_guard<std::mutex> lock(keyframe_mutex_);
+        if (last_keyframe_us_ != 0 && now - last_keyframe_us_ < 750000)
+            return false;
+        last_keyframe_us_ = now;
+    }
+    encoder_.request_keyframe();
+    return true;
+}
+
 struct alr_status Bridge::build_status() const {
     struct alr_status status;
     std::memset(&status, 0, sizeof(status));
@@ -619,8 +655,8 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
         return "ALR1 OK pong=1";
     }
     if (command == "KEYFRAME") {
-        encoder_.request_keyframe();
-        return "ALR1 OK keyframe=1";
+        const bool scheduled = request_keyframe_coalesced();
+        return scheduled ? "ALR1 OK keyframe=1" : "ALR1 OK keyframe=coalesced";
     }
     if (command == "DISCONNECT") {
         quic_.disconnect_active();

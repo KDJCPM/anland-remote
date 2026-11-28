@@ -246,8 +246,20 @@ ConfigParseResult parse_config(int argc, char* const argv[]) {
     if (!valid_ip_literal(cfg.alre_ip)) {
         res.action = ConfigAction::Error;
         res.error = "invalid --alre-ip '" + cfg.alre_ip +
-                    "' (expected an IPv4 or IPv6 literal)";
+                    "' (expected an IPv4 literal)";
         return res;
+    }
+    /* The bare-UDP touch socket and the private TCP settings listener are
+     * AF_INET in protocol v1.  Reject IPv6 up front instead of starting a
+     * bridge whose touch input can never match the QUIC peer address. */
+    {
+        unsigned char v4[4];
+        if (inet_pton(AF_INET, cfg.alre_ip.c_str(), v4) != 1) {
+            res.action = ConfigAction::Error;
+            res.error = "--alre-ip must be an IPv4 address in protocol v1 (got '" +
+                        cfg.alre_ip + "')";
+            return res;
+        }
     }
     if (cfg.sock_path.empty()) {
         res.action = ConfigAction::Error;
