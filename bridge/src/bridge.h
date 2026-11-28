@@ -93,7 +93,7 @@ private:
     bool start_display_daemon(std::string& error);
 
     Config config_;
-    FfmpegCapabilities ffmpeg_caps_;
+    EncoderCapabilities encoder_caps_;
 
     Encoder encoder_;
     EmbeddedDaemon daemon_;
@@ -112,7 +112,7 @@ private:
     std::atomic<uint64_t> input_forward_errors_{0};
 
     /* IDR requests can arrive from the control worker, TCP and HELLO at almost
-     * the same time.  Rebuilding the ffmpeg child for each one would stall the
+     * the same time.  Rebuilding the encoder for each one would stall the
      * stream, so coalesce them into at most one restart per interval. */
     std::mutex keyframe_mutex_;
     int64_t last_keyframe_us_ = 0;

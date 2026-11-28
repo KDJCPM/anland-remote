@@ -168,19 +168,18 @@ bool Bridge::init() {
     config_default_ = normalize(PipelineConfig{});
     config_current_ = config_default_;
 
-    std::string ffmpeg_path;
-    ffmpeg_caps_ = Encoder::probe_ffmpeg(ffmpeg_path);
-    if (!ffmpeg_caps_.ffmpeg_found) {
-        logf("fatal: ffmpeg is required (set ALR_FFMPEG or install ffmpeg)");
+    encoder_caps_ = Encoder::probe_gstreamer();
+    if (!encoder_caps_.gstreamer_available) {
+        logf("fatal: GStreamer is required (install libgstreamer1.0-0 and plugins)");
         return false;
     }
-    if (!ffmpeg_caps_.libx264 && !ffmpeg_caps_.libx265) {
-        logf("fatal: ffmpeg has neither libx264 nor libx265; install an ffmpeg build "
-             "with at least one of them");
+    if (!encoder_caps_.has_x264 && !encoder_caps_.has_x265) {
+        logf("fatal: GStreamer has neither x264enc nor x265enc; install "
+             "gstreamer1.0-plugins-ugly (x264) or gstreamer1.0-plugins-bad (x265)");
         return false;
     }
-    if (!ffmpeg_caps_.libx264) {
-        logf("ffmpeg has no libx264; SDR will use HEVC (libx265) instead");
+    if (!encoder_caps_.has_x264) {
+        logf("GStreamer has no x264enc; SDR will use x265enc instead");
         config_default_.codec = Codec::HEVC;
         config_current_ = config_default_;
     }
@@ -499,18 +498,18 @@ PipelineConfig Bridge::desired_config_for_hello(
         want.fps = fps;
     }
     const bool want_hdr = (request.flags & ALR_HELLO_FLAG_HDR) != 0;
-    if (want_hdr && !ffmpeg_caps_.libx265) {
-        logf("HELLO: HDR requested but ffmpeg has no libx265; using SDR H.264");
+    if (want_hdr && !encoder_caps_.has_x265) {
+        logf("HELLO: HDR requested but GStreamer has no x265enc; using SDR H.264");
     }
-    if (want_hdr && ffmpeg_caps_.libx265) {
+    if (want_hdr && encoder_caps_.has_x265) {
         want.hdr = true;
         want.codec = Codec::HEVC;
     } else {
         want.hdr = false;
-        if (!ffmpeg_caps_.libx264 && ffmpeg_caps_.libx265)
+        if (!encoder_caps_.has_x264 && encoder_caps_.has_x265)
             want.codec = Codec::HEVC;
         else if ((request.flags & ALR_HELLO_FLAG_PREFER_HEVC) != 0 &&
-                 ffmpeg_caps_.libx265)
+                 encoder_caps_.has_x265)
             want.codec = Codec::HEVC;
         else
             want.codec = Codec::H264;
@@ -522,12 +521,12 @@ PipelineConfig Bridge::desired_config_for_hello(
 bool Bridge::apply_config(const PipelineConfig& desired, int timeout_ms,
                           PipelineConfig& applied, std::string& error) {
     PipelineConfig wanted = normalize(desired);
-    if (wanted.hdr && !ffmpeg_caps_.libx265) {
+    if (wanted.hdr && !encoder_caps_.has_x265) {
         wanted.hdr = false;
-        wanted.codec = ffmpeg_caps_.libx264 ? Codec::H264 : Codec::HEVC;
+        wanted.codec = encoder_caps_.has_x264 ? Codec::H264 : Codec::HEVC;
     }
     if (wanted.hdr) wanted.codec = Codec::HEVC;
-    if (wanted.codec == Codec::H264 && !ffmpeg_caps_.libx264 && ffmpeg_caps_.libx265)
+    if (wanted.codec == Codec::H264 && !encoder_caps_.has_x264 && encoder_caps_.has_x265)
         wanted.codec = Codec::HEVC;
 
     const uint64_t generation = pipeline_.request_config(wanted);
@@ -550,7 +549,7 @@ void Bridge::handle_hello(uint64_t connection_id, const struct alr_hello_req& re
     if (!ok && want.hdr) {
         PipelineConfig fallback = want;
         fallback.hdr = false;
-        fallback.codec = ffmpeg_caps_.libx264 ? Codec::H264 : Codec::HEVC;
+        fallback.codec = encoder_caps_.has_x264 ? Codec::H264 : Codec::HEVC;
         PipelineConfig fallback_applied;
         if (apply_config(fallback, 5000, fallback_applied, error)) {
             applied = fallback_applied;
@@ -758,8 +757,8 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
         if (hdr_it != request.args.end()) {
             if (hdr_it->second == "1") {
                 hdr = true;
-                if (!ffmpeg_caps_.libx265)
-                    return err_response("hdr_unsupported", "ffmpeg has no libx265");
+                if (!encoder_caps_.has_x265)
+                    return err_response("hdr_unsupported", "GStreamer has no x265enc");
             } else if (hdr_it->second != "0") {
                 return err_response("bad_arg", "hdr must be 0 or 1");
             }
@@ -770,7 +769,7 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
             if (hdr) {
                 want.codec = Codec::HEVC;
             } else {
-                want.codec = ffmpeg_caps_.libx264 ? Codec::H264 : Codec::HEVC;
+                want.codec = encoder_caps_.has_x264 ? Codec::H264 : Codec::HEVC;
             }
         }
         PipelineConfig applied;
@@ -820,12 +819,12 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
                 changed = true;
             } else if (key == "codec") {
                 if (value == "h264") {
-                    if (!ffmpeg_caps_.libx264)
-                        return err_response("codec_unavailable", "ffmpeg has no libx264");
+                    if (!encoder_caps_.has_x264)
+                        return err_response("codec_unavailable", "GStreamer has no x264enc");
                     codec = Codec::H264;
                 } else if (value == "hevc") {
-                    if (!ffmpeg_caps_.libx265)
-                        return err_response("codec_unavailable", "ffmpeg has no libx265");
+                    if (!encoder_caps_.has_x265)
+                        return err_response("codec_unavailable", "GStreamer has no x265enc");
                     codec = Codec::HEVC;
                 } else {
                     return err_response("bad_arg", "codec must be h264 or hevc");
@@ -862,8 +861,8 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
         if (hdr_set) {
             want.hdr = hdr;
             if (hdr) {
-                if (!ffmpeg_caps_.libx265)
-                    return err_response("hdr_unsupported", "ffmpeg has no libx265");
+                if (!encoder_caps_.has_x265)
+                    return err_response("hdr_unsupported", "GStreamer has no x265enc");
                 want.codec = Codec::HEVC;
             }
         }

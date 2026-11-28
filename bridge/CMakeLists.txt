@@ -17,6 +17,8 @@ find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
 pkg_check_modules(GBM REQUIRED IMPORTED_TARGET gbm)
+pkg_check_modules(GST REQUIRED IMPORTED_TARGET
+  gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)
 
 # ---------------------------------------------------------------------------
 # MsQuic (pinned v2.6.4, built from source so no ABI assumptions are made).
@@ -100,6 +102,7 @@ target_link_libraries(anland-re PRIVATE
   Threads::Threads
   PkgConfig::DRM
   PkgConfig::GBM
+  PkgConfig::GST
   dl
   m
   rt
