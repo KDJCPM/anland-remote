@@ -1,0 +1,45 @@
+# Anland Remote
+
+Remote transport for [Anland v3](https://github.com/SuperTurtleDev/anland):
+an **`anland-re` bridge** that consumes the Anland v3 display protocol on a
+Linux host and a **Android 12+ client** derived from the Anland consumer app.
+
+- `bridge/` — `anland-re`, an Anland v3 Consumer that captures the composited
+  desktop from its dmabufs, encodes it, and serves QUIC (control / video /
+  keyboard), bare UDP (touch) and TCP (settings / foreground scheduling).
+- `android/` — the Android application, based on the Anland consumer template.
+  It replaces the local Unix-socket consumer with the remote QUIC/UDP client,
+  keeps multi-touch, the on-screen touchpad, HUD/keyboard bindings, display
+  presets, HDR output and immersive mode.
+- `common/` — the packed wire protocol shared by both sides.
+- `docs/` — [architecture](docs/ARCHITECTURE.md), [protocol](docs/PROTOCOL.md),
+  [build instructions](docs/BUILD.md), [feature mapping](docs/FEATURES.md).
+
+The bridge is the only component that speaks Anland v3. Picture composition
+happens on the bridge host; the Android app decodes and presents the encoded
+frames.
+
+## Quick start
+
+```sh
+# On the Linux host running the Anland producer/daemon:
+anland-re --sock /run/display.sock --alre-ip 0.0.0.0 --alre-port 8080 --udp 8081
+# or the compact form:
+anland-re -c sock:/run/display.sock,alre:"0.0.0.0\:8080",udp:8081
+```
+
+Install the APK, open **Settings → Connection**, set
+`quic://<host>:8080`, then open the desktop.
+
+## Builds
+
+All builds are produced by GitHub Actions
+([`.github/workflows/build.yml`](.github/workflows/build.yml)): a Linux bridge
+tarball and a debug/release APK are attached to every successful run. No local
+Android SDK is required.
+
+## Status
+
+This is an independent re-implementation of the transport. It targets protocol
+v1; audio, microphone and camera are intentionally out of scope in this
+revision.

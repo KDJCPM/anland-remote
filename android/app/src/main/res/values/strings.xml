@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_short_label">Settings</string>
+
+    <!-- Titles / section headers -->
+    <string name="settings_title">Settings</string>
+    <string name="section_virtual_keyboard">Soft Keyboard Toggle Key</string>
+    <string name="section_connection">Connection</string>
+    <string name="section_resolution">Display Resolution</string>
+    <string name="section_notification">Settings Notification</string>
+
+    <!-- Settings home: category rows and back navigation -->
+    <string name="nav_back">‹ Back</string>
+    <string name="cat_keyboard_title">Keyboard &amp; Keys</string>
+    <string name="cat_keyboard_subtitle">Key binding, accessibility, virtual keyboard &amp; HUD controls</string>
+    <string name="cat_touchpad_title">Touchpad &amp; Mouse</string>
+    <string name="cat_touchpad_subtitle">Touchpad mode, pointer capture &amp; sensitivity</string>
+    <string name="cat_connection_subtitle">Socket, root, mic, camera &amp; audio latency</string>
+    <string name="cat_resolution_subtitle">Output resolution &amp; presets</string>
+    <string name="cat_general_title">General</string>
+    <string name="cat_general_subtitle">Screen orientation &amp; settings notification</string>
+
+    <!-- Screen orientation -->
+    <string name="section_orientation">Screen Orientation</string>
+    <string name="orientation_label">Force screen orientation</string>
+    <string-array name="orientation_options">
+        <item>Default (system)</item>
+        <item>Force landscape</item>
+        <item>Force portrait</item>
+    </string-array>
+
+    <!-- Bind key -->
+    <string name="bind_key_button">Bind Soft Keyboard Shortcut</string>
+    <string name="landscape_split_keyboard">Use split arc keyboard in landscape</string>
+    <string name="landscape_split_keyboard_hint">Separates letter keys into left and right thumb clusters when the screen is landscape.</string>
+    <string name="customize_keyboard_wings">Customize thumb wings…</string>
+    <string name="keyboard_layer_to_keyboard">Edit keyboard</string>
+    <string name="keyboard_layer_to_hud">Back to HUD</string>
+    <string name="keyboard_layer_settings">Keyboard settings</string>
+    <string name="keyboard_wings_title">Customize thumb wings</string>
+    <string name="keyboard_wings_left">Left wing</string>
+    <string name="keyboard_wings_right">Right wing</string>
+    <string name="keyboard_wings_picker_title">Choose key action</string>
+    <string name="keyboard_wings_use_default">Use default key</string>
+    <string name="keyboard_wings_reset">Reset defaults</string>
+    <string name="keyboard_wings_done">Done</string>
+    <string name="keyboard_handedness">Keyboard handedness</string>
+    <string-array name="keyboard_handedness_options">
+        <item>Left-handed</item>
+        <item>Right-handed</item>
+    </string-array>
+    <string name="keyboard_theme">Key appearance</string>
+    <string-array name="keyboard_theme_options">
+        <item>Filled</item>
+        <item>Outlined</item>
+        <item>Transparent</item>
+    </string-array>
+    <string name="keyboard_haptic_feedback">Vibrate on virtual key press</string>
+    <string name="raise_desktop_for_soft_keyboard">Raise desktop when soft keyboard opens</string>
+    <string name="raise_desktop_for_soft_keyboard_hint">When on, the desktop shrinks and moves up so you can see what you type.</string>
+    <string name="hud_controls_switch">Show floating HUD controls</string>
+    <string name="hud_controls_hint">Show editable touchpad, D-pad, stick and shortcut controls.</string>
+    <string name="hud_edit_layout">Edit floating control layout</string>
+    <string name="hud_export_layout">Export HUD layout…</string>
+    <string name="hud_import_layout">Import HUD layout…</string>
+    <string name="hud_export_done">HUD layout exported</string>
+    <string name="hud_export_failed">Could not export HUD layout</string>
+    <string name="hud_import_done">HUD layout imported</string>
+    <string name="hud_import_failed">Could not import that layout file</string>
+    <string name="hud_overlay_saved">Layout Saved</string>
+    <string name="hud_overlay_hidden_on">HUD hidden — use the visible control to restore it</string>
+    <string name="hud_overlay_hidden_off">HUD restored</string>
+    <string name="hud_overlay_save_error">Error saving layout</string>
+    <string name="hud_overlay_changes_discarded">Changes Discarded</string>
+    <string name="hud_overlay_exit_title">EXIT HUD EDITOR</string>
+    <string name="hud_overlay_exit_message">Save layout changes before exiting?</string>
+    <string name="hud_overlay_save_and_exit">SAVE &amp; EXIT</string>
+    <string name="hud_overlay_discard">DISCARD</string>
+    <string name="hud_overlay_cancel">CANCEL</string>
+    <string name="hud_overlay_orientation_title">ORIENTATION NOTICE</string>
+    <string name="hud_overlay_orientation_message">Portrait and Landscape layouts are stored independently.\n\nRotate your device to customize buttons and dock positions for each orientation separately.</string>
+    <string name="hud_overlay_got_it">GOT IT</string>
+    <string name="hud_overlay_copy_portrait_here">Copy Portrait Layout Here</string>
+    <string name="hud_overlay_copy_landscape_here">Copy Landscape Layout Here</string>
+    <string name="hud_overlay_productivity_preset">Desktop / Productivity Preset (10% Inset)</string>
+    <string name="hud_overlay_user_portrait_hotkeys_layout">User Portrait Hotkeys Layout</string>
+    <string name="hud_overlay_clear_active_layout">Clear Active Layout</string>
+    <string name="hud_overlay_layout_options_title">Layout Options &amp; Presets</string>
+    <string name="hud_overlay_copied">Layout Copied</string>
+    <string name="hud_overlay_productivity_preset_loaded">Desktop / Productivity Preset (10% Inset) Loaded</string>
+    <string name="hud_overlay_user_portrait_layout_loaded">User Portrait Layout Loaded</string>
+    <string name="hud_overlay_layout_cleared">Layout Cleared</string>
+    <string name="hud_overlay_add_standard_key_button">Standard Key Button</string>
+    <string name="hud_overlay_add_super_gesture_nub">Super Gesture Nub</string>
+    <string name="hud_overlay_add_trackpoint">TrackPoint (Mouse / Scroll)</string>
+    <string name="hud_overlay_add_steam_deck_trackpad">Steam Deck Trackpad (Touchpad / Mouse)</string>
+    <string name="hud_overlay_add_scroll_bar">Scroll Bar (Vertical / Horizontal)</string>
+    <string name="hud_overlay_add_dpad">D-Pad (Sliding Cross)</string>
+    <string name="hud_overlay_add_group">Group container</string>
+    <string name="hud_widget_group">GROUP</string>
+    <string name="hud_group_children">Child keys</string>
+    <string name="hud_group_add_key">Add key to group</string>
+    <string name="hud_group_empty">No keys in this group yet</string>
+    <string name="hud_group_add_existing">Move existing key in</string>
+    <string name="hud_group_detach">Take out</string>
+    <string name="hud_group_drop_hint">Drop keys here</string>
+    <string name="hud_group_moved_in">Key moved into group</string>
+    <string name="hud_overlay_add_widget_title">Add Widget</string>
+    <string name="hud_overlay_daemon_connected">DAEMON CONNECTED</string>
+    <string name="hud_overlay_daemon_offline">DAEMON OFFLINE</string>
+    <string name="hud_overlay_toolbar_save">SAVE</string>
+    <string name="hud_overlay_toolbar_add">ADD</string>
+    <string name="hud_overlay_toolbar_layout">LAYOUT</string>
+    <string name="hud_overlay_toolbar_exit">EXIT</string>
+    <string name="hud_overlay_label_key">KEY</string>
+    <string name="hud_overlay_label_super">SUPER</string>
+    <string name="hud_overlay_label_mouse">MOUSE</string>
+    <string name="hud_overlay_label_touchpad">TOUCHPAD</string>
+    <string name="hud_overlay_label_scroll">SCROLL</string>
+    <string name="hud_overlay_label_dpad">D-PAD</string>
+    <string name="listening_countdown">Listening… (%1$ds)</string>
+    <string name="key_binding_release">Release keys to save</string>
+    <string name="status_current_none">Current: None</string>
+    <string name="status_current">Current: %1$s</string>
+    <string name="status_current_no_scancode">Current: %1$s — this key reports no scan code, so immersive mode cannot use it. Bind a hardware key such as Volume Up.</string>
+    <string name="keycode_unknown">Keycode %1$d</string>
+    <string name="immersive_status_keycode">Keycode %1$d</string>
+    <string name="scancode_unknown">Scan code %1$d</string>
+
+    <!-- Immersive mode -->
+    <string name="section_immersive">Immersive Mode</string>
+    <string name="immersive_switch">Enable Immersive Mode</string>
+    <string name="immersive_hint">Sends touch, keyboard, mouse and gamepad input directly to the Linux desktop, keeping Android gestures out of the way. Requires root. Set a toggle key below: press it once to enter and again to exit. The mode also ends when you switch apps.</string>
+    <string name="immersive_hud_touch_switch">Touch HUD controls in immersive mode</string>
+    <string name="immersive_hud_touch_hint">Keeps the on-screen HUD keys, d-pad and touchpad working while the panel is grabbed. Turn it off to send every touch straight to the desktop, leaving the HUD display-only.</string>
+    <string name="immersive_oplus_refresh_rate_switch">Keep OnePlus refresh rate fixed</string>
+    <string name="immersive_oplus_refresh_rate_hint">Prevents refresh-rate drops on some OnePlus devices when input events are not received.</string>
+    <string name="bind_immersive_key_button">Bind Immersive Shortcut</string>
+    <string name="immersive_exited">Immersive mode off</string>
+    <string name="immersive_no_scancode">Bind a key for immersive mode first</string>
+    <string name="immersive_failed">Could not start immersive mode: root was denied or is unavailable</string>
+    <string name="immersive_no_devices">Could not start immersive mode: no input device could be taken over</string>
+    <string name="immersive_controller_failed">Could not start immersive mode: Android controller suppression failed; input takeover was cancelled</string>
+    <string name="immersive_controller_interrupted">Immersive mode ended: Android controller suppression was lost; input takeover was released</string>
+    <string name="immersive_interrupted">Immersive mode ended; input returned to Android</string>
+    <string name="immersive_entering_mode">Immersive mode on: %1$s</string>
+
+    <string name="immersive_gold_unknown">Could not check which devices Gold holds; starting without keeping any of them free</string>
+    <string name="immersive_selection_invalid">The saved device selection is not valid; fix it in Immersive input settings</string>
+    <string name="immersive_selection_filtered">Every selected device is held by Gold, so there is nothing left to take</string>
+
+    <!-- Immersive input sources -->
+    <string name="cat_immersive_title">Immersive Mode</string>
+    <string name="cat_immersive_subtitle">Full-screen input control, the toggle key and the input source</string>
+    <string name="immersive_inputs_title">Immersive input</string>
+    <string name="immersive_inputs_subtitle">Choose where immersive mode takes its input from</string>
+    <string name="section_immersive_inputs_source">Input source</string>
+    <string name="section_immersive_inputs_direct">Event nodes to take</string>
+    <string name="section_immersive_inputs_scope">What this covers</string>
+
+    <string name="immersive_inputs_direct_blurb">Currently: Anland takes the physical event nodes itself, and Android cannot see them while it does. Requires root.</string>
+    <string name="immersive_inputs_bus_hint">Gold remaps the keyboard; Anland takes its output exclusively and sends it directly to the desktop.</string>
+    <string name="immersive_inputs_combined_hint">Anland takes touch, pointers and gamepads together with Gold\'s remapped keyboard output.</string>
+    <string name="immersive_inputs_bus_scope">Requires root and the Gold Keyboard Remaps module. All remapped keyboard keys, including Meta and system shortcuts, go to the desktop during the session. Touch, mouse and Android gestures stay available. Leaving the app or locking the screen releases the keyboard.</string>
+    <string name="immersive_inputs_direct_hint">Only the devices ticked below are taken, including gamepads. Devices Gold has confirmed it holds are shown but cannot be selected. Gamepads pause Android input only; the Linux desktop reads them directly through the mounted /dev/input.</string>
+    <string name="immersive_inputs_auto">Choose devices automatically</string>
+    <string-array name="immersive_source_options">
+        <item>Anland takes the devices (direct)</item>
+        <item>Gold keyboard directly to desktop</item>
+        <item>Direct touch, pointers and gamepads + Gold keyboard</item>
+    </string-array>
+    <string name="immersive_source_unavailable">Requires the Gold Keyboard Remaps module, which is not installed or not running</string>
+    <string name="immersive_auto_enter">Automatically enter immersive mode</string>
+    <string name="immersive_auto_enter_hint">Automatically send the Gold keyboard to the desktop when this app returns to the foreground. Touch and Android gestures stay available.</string>
+    <string name="immersive_inputs_loading">Checking devices…</string>
+    <string name="immersive_inputs_found">Gold’s occupied devices are shown but cannot be selected.</string>
+    <string name="immersive_inputs_unknown">Could not check which devices Gold holds, so none are marked as taken. Nothing here is known to be free.</string>
+    <string name="immersive_inputs_occupied">✕ %1$s — held by Gold</string>
+    <string name="immersive_inputs_system_power">✕ %1$s — kept with Android to preserve power button control</string>
+    <string name="device_class_keyboard">Keyboard</string>
+    <string name="device_class_keys">Button node</string>
+    <string name="device_class_mouse">Mouse</string>
+    <string name="device_class_gamepad">Gamepad / joystick</string>
+    <string name="device_class_touchpad">Touchpad</string>
+    <string name="device_class_touchscreen">Touchscreen</string>
+    <string name="bus_usb">USB</string>
+    <string name="bus_bluetooth">Bluetooth</string>
+    <string name="bus_builtin">Built-in</string>
+    <string name="bus_virtual">Virtual</string>
+    <string name="bus_i2c">I2C</string>
+    <string name="bus_spi">SPI</string>
+    <string name="bus_other">Bus %1$s</string>
+    <string name="immersive_inputs_remembered">Saved: %1$s. Usable now: %2$s.</string>
+    <string name="immersive_inputs_all_filtered">Every device you saved is held by Gold. Immersive mode will not start until that changes; your selection has been left as it is.</string>
+    <string name="immersive_inputs_none">No input devices were found.</string>
+    <string name="immersive_inputs_unavailable">Could not list input devices: root was denied or is unavailable.</string>
+
+    <!-- Accessibility -->
+    <string name="accessibility_switch">Accessibility Key Interception</string>
+    <string name="accessibility_hint">Intercept function keys (Fn, F1-F12 etc.) via AccessibilityService and convert tablet-keyboard Back/Browser Back to ESC. Enable this if external keyboard Fn combos or ESC don\'t reach the desktop correctly. Requires Accessibility permission granted in system Settings &gt; Accessibility (one-time).</string>
+
+    <!-- Extra keys bar -->
+    <!-- Custom layout editor -->
+
+    <!-- Touchpad -->
+    <string name="touchpad_mode_switch">Touchpad Mode (relative movement)</string>
+    <string name="touchpad_hint">ON: finger slides move mouse cursor (relative). OFF: touch maps directly to screen (absolute).</string>
+    <string name="pointer_capture_switch">Capture external pointer</string>
+    <string name="pointer_capture_hint">Locks an external mouse or touchpad to the desktop view and uses relative movement, so reaching the top or bottom edge will not reveal Android system bars. Use Android Back to release temporarily; click the desktop view to capture again. Screen touch input is unaffected.</string>
+    <string name="pointer_capture_released">External pointer released. Click the desktop view to capture it again.</string>
+    <string name="mouse_sensitivity_label">Touchpad Pointer Sensitivity (Acceleration)</string>
+    <string name="mouse_accel_value">%1$.1fx</string>
+    <string name="scroll_reverse_switch">Reverse scroll direction</string>
+    <string name="scroll_reverse_hint">ON: content follows your fingers ("natural" scrolling). Applies to two-finger scrolling on both the on-screen and the physical touchpad.</string>
+    <string name="scroll_speed_label">Two-finger scroll speed</string>
+    <string name="scroll_speed_value">%1$.2f</string>
+    <string name="threshold_factor_value">%1$.2f× touch slop</string>
+    <string name="scroll_threshold_label">Scroll detection threshold</string>
+    <string name="scroll_threshold_hint">How far a finger must travel before it counts as moving. Lower this if a pinch is being treated as a scroll.</string>
+    <string name="move_threshold_label">Gesture commit threshold</string>
+    <string name="move_threshold_hint">How far the leading finger must travel before an ambiguous two-finger gesture is resolved. Lower this if scrolling is slow to engage.</string>
+    <string name="gesture_scale_label">Gesture magnitude</string>
+    <string name="gesture_scale_value">%1$.0f px</string>
+    <string name="gesture_scale_hint">Gestures forwarded as touch (pinch, three or more fingers) are mapped into a square of this size centred on the pointer. Larger values make the same finger movement travel further.</string>
+    <string name="disable_multi_finger_switch">Disable pinch and multi-finger gestures</string>
+    <string name="disable_multi_finger_hint">ON: two-finger pinch/zoom and three-or-more-finger gestures are swallowed and never reach the desktop; two-finger scrolling and two-finger right-click still work. OFF: pinch and multi-finger gestures are forwarded to the desktop as touch.</string>
+
+    <!-- Connection -->
+    <string name="socket_path_label">Daemon socket path</string>
+    <string name="second_window_label">Open a second window (own daemon &amp; title)</string>
+    <string name="second_window_name_hint">Window name (e.g. work)</string>
+    <string name="second_window_open">Open second window</string>
+    <string name="root_switch">Connect with root (helper)</string>
+    <string name="root_hint">Launches a root helper (su) that connects to the socket and passes the connection back to the app. Takes effect on next connect (reopen the app).</string>
+    <string name="topapp_switch">Enable foreground scheduling (root)</string>
+    <string name="topapp_hint">Gives the Linux desktop Android foreground CPU priority. Select the scheduling scope below; changes take effect on next connect.</string>
+    <string name="topapp_mode_label">Foreground scheduling scope</string>
+    <string-array name="topapp_mode_options">
+        <item>1 - Focused application</item>
+        <item>2 - Whole desktop session</item>
+    </string-array>
+    <string name="topapp_mode_focused_hint">Mode 1: Keeps KWin and the active application scope in top-app. Existing processes in that scope and child processes are included; the previous application is restored when focus changes.</string>
+    <string name="topapp_mode_whole_hint">Mode 2: Moves the whole Anland desktop process tree into top-app until disconnect. Background applications and services are also boosted, using more power but giving the session maximum priority.</string>
+    <string name="topapp_stops_label">Scan stop process names (optional)</string>
+    <string name="topapp_stops_hint">e.g. systemd:init (":"-separated); empty uses built-in defaults</string>
+    <string name="mic_switch">Forward microphone to desktop</string>
+    <string name="mic_hint">Desktop audio always plays through this device\'s speaker. Enabling this also sends the mic the other way. Takes effect on next connect (reopen the app).</string>
+    <string name="camera_switch">Forward camera to desktop</string>
+    <string name="camera_hint">Lets the desktop open this device\'s camera(s) as a video source. The camera only turns on while the desktop is actively recording. Takes effect on next return to the app; first use prompts for the camera permission.</string>
+    <string name="audio_keepalive_switch">Audio keep-alive</string>
+    <string name="audio_keepalive_hint">Keep the audio output stream running so short Linux sounds (volume ticks, key clicks) always play instantly. Costs a little standby power. Off: the audio path sleeps after ~1.5 s of desktop silence and wakes for the next sound. If the audible latency does not match your preference, you may need to tune the Audio latency presets below.</string>
+    <string name="audio_latency_title">Audio latency</string>
+    <string name="latency_speaker_label">Speaker (desktop → phone)</string>
+    <string name="latency_mic_label">Microphone (phone → desktop)</string>
+    <string name="latency_hint">Lower presets cut latency but can cause crackles/dropouts on a busy device. Applies when you return to the desktop view.</string>
+
+    <!-- Resolution -->
+    <string name="width_hint">Width (e.g. 1920)</string>
+    <string name="height_hint">Height (e.g. 1080)</string>
+    <string name="resolution_hint">Pick a preset or enter values manually. Leave 0 for native resolution. \"Screen ×\" scales this device\'s panel (landscape). Takes effect on next connect.</string>
+    <string name="auto_stretch_switch">Auto-stretch display</string>
+    <string name="auto_stretch_hint">When ON, the display fills the screen (stretched if needed). When OFF, the display maintains the custom resolution aspect ratio with black bars (letterboxing). Input coordinates are automatically mapped.</string>
+
+    <!-- Settings notification -->
+    <string name="notification_switch">Show settings notification</string>
+    <string name="notification_hint">Show a persistent notification while the app is open; tapping it jumps straight to Settings. Turn off to hide it. Takes effect on next return to the app.</string>
+    <string name="notification_channel_name">Anland</string>
+    <string name="notification_channel_desc">Anland quick access</string>
+    <string name="notification_title">Anland</string>
+    <string name="notification_text">Tap to open Settings</string>
+
+    <!-- Toasts -->
+    <string name="toast_no_picker">No file picker available</string>
+    <string name="toast_read_failed">Could not read file</string>
+
+    <!-- Hardware key names -->
+    <string name="key_volume_up">Volume Up</string>
+    <string name="key_volume_down">Volume Down</string>
+    <string name="key_volume_mute">Volume Mute</string>
+    <string name="key_power">Power</string>
+    <string name="key_camera">Camera</string>
+    <string name="key_headset_hook">Headset Hook</string>
+    <string name="key_media_play_pause">Media Play/Pause</string>
+    <string name="key_media_next">Media Next</string>
+    <string name="key_media_previous">Media Previous</string>
+    <string name="key_brightness_up">Brightness Up</string>
+    <string name="key_brightness_down">Brightness Down</string>
+    <string name="key_home">Home</string>
+    <string name="key_back">Back</string>
+
+    <!-- Audio latency presets -->
+    <string-array name="latency_labels">
+        <item>Auto (engine default)</item>
+        <item>Ultra Low (~1 ms)</item>
+        <item>Low (~3 ms)</item>
+        <item>Balanced (~5 ms)</item>
+        <item>Safe (~10 ms)</item>
+        <item>Relaxed (~20 ms)</item>
+    </string-array>
+
+    <!-- Resolution presets -->
+    <string-array name="res_preset_labels">
+        <item>Preset…</item>
+        <item>Auto (0×0, native)</item>
+        <item>4K (3840×2160)</item>
+        <item>2K (2560×1440)</item>
+        <item>1080p (1920×1080)</item>
+        <item>720p (1280×720)</item>
+        <item>480p (854×480)</item>
+        <item>Screen × 1.0</item>
+        <item>Screen × 0.8</item>
+        <item>Screen × 0.75</item>
+        <item>Screen × 0.5</item>
+        <item>Screen × 0.25</item>
+    </string-array>
+    <string name="pad_tap">External touchpad: synthetic clicks</string>
+    <string name="pad_tip">Controls single- and two-finger taps plus long-press drag on captured and immersive external touchpads. Physical buttons still work when disabled. The on-screen touchpad is unchanged.</string>
+    <string name="pad_guard">Ignore external touchpad taps for %1$d ms after scrolling (0 = off)</string>
+    <string name="pad_debug">Touchpad debug log (AnlandTouchpad)</string>
+
+    <!-- HUD editor -->
+    <string name="hud_delete_short">DEL</string>
+    <string name="hud_duplicate_short">DUP</string>
+    <string name="hud_delete_confirm">CONFIRM?</string>
+    <string name="hud_title_button_properties">BUTTON PROPERTIES</string>
+    <string name="hud_properties_title">%1$s PROPERTIES</string>
+    <string name="hud_dock_button_properties">DOCK BUTTON PROPERTIES</string>
+    <string name="hud_widget_super_gesture">SUPER GESTURE</string>
+    <string name="hud_widget_trackpoint">TRACKPOINT</string>
+    <string name="hud_widget_touchpad">TOUCHPAD</string>
+    <string name="hud_widget_scrollbar">SCROLLBAR</string>
+    <string name="hud_widget_dpad">D-PAD</string>
+    <string name="hud_display_label">Display Label</string>
+    <string name="hud_width_dp">Width (dp):</string>
+    <string name="hud_height_dp">Height (dp):</string>
+    <string name="hud_corner_dp">Corner (dp):</string>
+    <string name="hud_opacity_percent">Opacity (%):</string>
+    <string name="hud_action_mapping">Action Mapping:</string>
+    <string name="hud_main_action">Main Action</string>
+    <string name="hud_popup_swipe_up">Popup (Swipe Up)</string>
+    <string name="hud_swipe_actions">Direction actions</string>
+    <string name="hud_direction_left">Left</string>
+    <string name="hud_direction_right">Right</string>
+    <string name="hud_direction_up">Up</string>
+    <string name="hud_direction_down">Down</string>
+    <string name="hud_trackpoint_mode">TrackPoint Mode:</string>
+    <string name="hud_mode">Mode</string>
+    <string name="hud_mode_mouse">MOUSE</string>
+    <string name="hud_mode_scroll">SCROLL</string>
+    <string name="hud_orientation_vertical">VERTICAL</string>
+    <string name="hud_orientation_horizontal">HORIZONTAL</string>
+    <string name="hud_sensitivity_x10">Sensitivity (x10):</string>
+    <string name="hud_deadzone_dp">Deadzone (dp):</string>
+    <string name="hud_color_theme">Color Theme:</string>
+    <string name="hud_haptic_feedback">Haptic Feedback</string>
+    <string name="hud_hold_to_repeat">Repeat while held</string>
+    <string name="hud_nudge_position">Fine-tune Position (Nudge):</string>
+    <string name="hud_unassigned">Unassigned</string>
+    <string name="hud_text_action">Text: %1$s</string>
+    <string name="hud_system_action">System: %1$s</string>
+    <string name="hud_key_code">Key %1$d</string>
+    <string-array name="hud_color_theme_names">
+        <item>Slate</item>
+        <item>Cyan</item>
+        <item>Crimson</item>
+        <item>Amber</item>
+        <item>Emerald</item>
+        <item>Stealth</item>
+    </string-array>
+
+    <string name="hud_picker_back">BACK</string>
+    <string name="hud_picker_title">SELECT KEY / ACTION</string>
+    <string name="hud_picker_search">Search keys…</string>
+    <string name="hud_tab_keys">KEYS</string>
+    <string name="hud_tab_mods_system">MODS &amp; SYS</string>
+    <string name="hud_tab_combo">COMBO</string>
+    <string name="hud_none">None</string>
+    <string name="hud_system_soft_keyboard">Soft Keyboard</string>
+    <string name="hud_system_virtual_keyboard">Virtual Keyboard</string>
+    <string name="hud_system_settings">Settings</string>
+    <string name="hud_system_mouse_left">Mouse Left</string>
+    <string name="hud_system_mouse_right">Mouse Right</string>
+    <string name="hud_system_mouse_middle">Mouse Middle</string>
+    <string name="hud_system_scroll_up">Scroll Up</string>
+    <string name="hud_system_scroll_down">Scroll Down</string>
+    <string name="hud_combo_slot">Slot %1$d</string>
+    <string name="hud_combo_builder_hint">Pick up to 3 keys. Active slot is highlighted; pick a key to fill it.</string>
+    <string name="hud_combo_clear_all">CLEAR ALL</string>
+    <string name="hud_combo_apply">APPLY COMBO</string>
+    <string name="hud_combo_empty">(empty)</string>
+    <string name="hud_layout_1">Switch to layout 1</string>
+    <string name="hud_layout_2">Switch to layout 2</string>
+    <string name="hud_layout_3">Switch to layout 3</string>
+    <string name="hud_slot_1">Layout 1</string>
+    <string name="hud_slot_2">Layout 2</string>
+    <string name="hud_slot_3">Layout 3</string>
+    <string name="hud_export_choose">Choose a layout to export</string>
+    <string name="hud_import_choose">Choose a layout to replace</string>
+    <string name="hud_import_source_choose">Choose a layout from the backup</string>
+    <string name="hud_appearance">Appearance</string>
+    <string name="hud_conditions">Trigger conditions</string>
+    <string name="hud_send_on_release">Send on release (repeat unavailable)</string>
+    <string name="hud_send_immediately">Send immediately on press</string>
+    <string name="hud_system_toggle_hud_hidden">Hide / restore HUD</string>
+    <string name="hud_long_press_action">Long-press action</string>
+    <string name="hud_long_press_delay">Hold time (ms)</string>
+    <string name="hud_long_press_hint">Send on release suppresses the main action after a long press. In immediate mode, the main action has already been sent.</string>
+    <string name="hud_resize_panel">Drag to resize the properties panel</string>
+
+    <!-- The app selects the mode; KDE follows the reported buffer format. -->
+    <string name="hdr_switch">10-bit HDR (experimental)</string>
+    <string name="hdr_hint">For HDR10 displays and updated KDE, GNOME, Hyprland, Gamescope, or Denial backends. The backend follows this switch when the desktop reconnects. After changing the switch, close and reopen the desktop window; existing windows keep their mode. Fixed BT.2020/PQ output with a 1000-nit peak. Use the adjacent brightness button to adjust SDR reference white live. No automatic SDR fallback or HDR metadata negotiation.</string>
+    <string name="hdr_error_title">HDR connection refused</string>
+    <string name="hdr_error_unsupported">The current display mode does not report HDR10/PQ support. This window has stopped without falling back to SDR. To use SDR, close the desktop window, turn off this setting, and reopen it. Supported backends follow automatically.</string>
+    <string name="hdr_error_surface">Android could not configure or retain a 10-bit BT.2020/PQ surface. This window has stopped without falling back to SDR. Check the Anland log for the buffer format or surface error. To use SDR, close the desktop window, turn off this setting, and reopen it. Supported backends follow automatically.</string>
+    <string name="hdr_brightness_button">Brightness · %1$d nit</string>
+    <string name="hdr_brightness_accessibility">HDR SDR reference white: %1$d nit. Adjust brightness</string>
+    <string name="hdr_brightness_title">HDR desktop brightness</string>
+    <string name="hdr_brightness_hint">Adjust SDR reference white from 80 to 500 nit (default 203). Try 300 or 400 nit if the whole desktop looks dim. Changes are saved and applied immediately to open HDR windows with updated backends. This changes desktop brightness, not black level or the 1000-nit HDR peak.</string>
+    <string name="hdr_brightness_value">%1$d nit</string>
+    <string name="hdr_brightness_reset">Restore 203 nit</string>
+    <string name="hdr_content_gain_button">HDR brightness gain · %1$.2f×</string>
+    <string name="hdr_content_gain_accessibility">HDR content brightness gain: %1$.2f times. Adjust gain</string>
+    <string name="hdr_content_gain_title">HDR brightness gain</string>
+    <string name="hdr_content_gain_hint">Adjust native HDR content from 0.5× to 2.0× (default 1.0×). SDR desktop brightness stays unchanged. Changes are saved and applied immediately with updated backends. Highlights remain limited by the output peak; menus or subtitles drawn inside an HDR surface also change.</string>
+    <string name="hdr_content_gain_value">%1$.2f×</string>
+    <string name="hdr_content_gain_reset">Restore 1.0×</string>
+</resources>

@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_short_label">设置</string>
+    <!-- Titles / section headers -->
+    <string name="settings_title">设置</string>
+    <string name="section_virtual_keyboard">软键盘切换键</string>
+    <string name="section_connection">连接</string>
+    <string name="section_resolution">显示分辨率</string>
+    <string name="section_notification">设置通知</string>
+    <!-- Settings home: category rows and back navigation -->
+    <string name="nav_back">‹ 返回</string>
+    <string name="cat_keyboard_title">键盘与按键</string>
+    <string name="cat_keyboard_subtitle">按键绑定、无障碍、虚拟键盘与 HUD 控件</string>
+    <string name="cat_touchpad_title">触摸板与鼠标</string>
+    <string name="cat_touchpad_subtitle">触摸板模式、指针捕获与灵敏度</string>
+    <string name="cat_connection_subtitle">套接字、root、麦克风、摄像头与音频延迟</string>
+    <string name="cat_resolution_subtitle">输出分辨率与预设</string>
+    <string name="cat_general_title">通用</string>
+    <string name="cat_general_subtitle">屏幕方向与设置通知</string>
+    <!-- Screen orientation -->
+    <string name="section_orientation">屏幕方向</string>
+    <string name="orientation_label">强制屏幕方向</string>
+    <string-array name="orientation_options">
+        <item>默认（跟随系统）</item>
+        <item>强制横屏</item>
+        <item>强制竖屏</item>
+    </string-array>
+    <!-- Bind key -->
+    <string name="bind_key_button">绑定软键盘切换键或组合键</string>
+    <string name="landscape_split_keyboard">横屏使用分体弧形键盘</string>
+    <string name="landscape_split_keyboard_hint">横屏时将字母键分到左右拇指区域。</string>
+    <string name="customize_keyboard_wings">自定义两侧翼键…</string>
+    <string name="keyboard_layer_to_keyboard">编辑键盘</string>
+    <string name="keyboard_layer_to_hud">返回 HUD</string>
+    <string name="keyboard_layer_settings">键盘设置</string>
+    <string name="keyboard_wings_title">自定义两侧翼键</string>
+    <string name="keyboard_wings_left">左侧翼键</string>
+    <string name="keyboard_wings_right">右侧翼键</string>
+    <string name="keyboard_wings_picker_title">选择按键功能</string>
+    <string name="keyboard_wings_use_default">使用默认按键</string>
+    <string name="keyboard_wings_reset">恢复默认</string>
+    <string name="keyboard_wings_done">完成</string>
+    <string name="keyboard_handedness">键盘左右手布局</string>
+    <string-array name="keyboard_handedness_options">
+        <item>左手布局</item>
+        <item>右手布局</item>
+    </string-array>
+    <string name="keyboard_theme">按键外观</string>
+    <string-array name="keyboard_theme_options">
+        <item>填充</item>
+        <item>描边</item>
+        <item>透明</item>
+    </string-array>
+    <string name="keyboard_haptic_feedback">按下虚拟按键时振动</string>
+    <string name="raise_desktop_for_soft_keyboard">软键盘弹出时抬起桌面</string>
+    <string name="raise_desktop_for_soft_keyboard_hint">开启后，桌面会缩小并向上移动，能看清正在输入的内容。</string>
+    <string name="hud_controls_switch">显示浮动 HUD 控件</string>
+    <string name="hud_controls_hint">显示可编辑的触摸板、方向键、摇杆和快捷按键。</string>
+    <string name="hud_edit_layout">编辑浮动控件布局</string>
+    <string name="hud_export_layout">导出 HUD 布局…</string>
+    <string name="hud_import_layout">导入 HUD 布局…</string>
+    <string name="hud_export_done">已导出 HUD 布局</string>
+    <string name="hud_export_failed">无法导出 HUD 布局</string>
+    <string name="hud_import_done">已导入 HUD 布局</string>
+    <string name="hud_import_failed">无法导入该布局文件</string>
+    <string name="hud_overlay_saved">布局已保存</string>
+    <string name="hud_overlay_hidden_on">HUD 已隐藏，再次使用保留的控件可恢复</string>
+    <string name="hud_overlay_hidden_off">HUD 已恢复</string>
+    <string name="hud_overlay_save_error">保存布局失败</string>
+    <string name="hud_overlay_changes_discarded">已放弃更改</string>
+    <string name="hud_overlay_exit_title">退出 HUD 编辑器</string>
+    <string name="hud_overlay_exit_message">退出前保存布局更改吗？</string>
+    <string name="hud_overlay_save_and_exit">保存并退出</string>
+    <string name="hud_overlay_discard">放弃</string>
+    <string name="hud_overlay_cancel">取消</string>
+    <string name="hud_overlay_orientation_title">方向提示</string>
+    <string name="hud_overlay_orientation_message">竖屏和横屏布局分别保存。\n\n旋转设备，即可分别自定义每种屏幕方向下的按键和停靠位置。</string>
+    <string name="hud_overlay_got_it">知道了</string>
+    <string name="hud_overlay_copy_portrait_here">将竖屏布局复制到此处</string>
+    <string name="hud_overlay_copy_landscape_here">将横屏布局复制到此处</string>
+    <string name="hud_overlay_productivity_preset">桌面 / 办公预设（10% 内缩）</string>
+    <string name="hud_overlay_user_portrait_hotkeys_layout">用户竖屏快捷键布局</string>
+    <string name="hud_overlay_clear_active_layout">清空当前布局</string>
+    <string name="hud_overlay_layout_options_title">布局选项与预设</string>
+    <string name="hud_overlay_copied">已复制布局</string>
+    <string name="hud_overlay_productivity_preset_loaded">已载入桌面 / 办公预设（10% 内缩）</string>
+    <string name="hud_overlay_user_portrait_layout_loaded">已载入用户竖屏布局</string>
+    <string name="hud_overlay_layout_cleared">已清空布局</string>
+    <string name="hud_overlay_add_standard_key_button">标准按键</string>
+    <string name="hud_overlay_add_super_gesture_nub">Super 手势区域</string>
+    <string name="hud_overlay_add_trackpoint">TrackPoint（鼠标 / 滚动）</string>
+    <string name="hud_overlay_add_steam_deck_trackpad">Steam Deck 触摸板（触摸板 / 鼠标）</string>
+    <string name="hud_overlay_add_scroll_bar">滚动条（纵向 / 横向）</string>
+    <string name="hud_overlay_add_dpad">方向键（滑动十字）</string>
+    <string name="hud_overlay_add_group">聚合容器</string>
+    <string name="hud_widget_group">聚合</string>
+    <string name="hud_group_children">子按键</string>
+    <string name="hud_group_add_key">向聚合中添加按键</string>
+    <string name="hud_group_empty">这个聚合里还没有按键</string>
+    <string name="hud_group_add_existing">移入已有按键</string>
+    <string name="hud_group_detach">移出</string>
+    <string name="hud_group_drop_hint">把按键拖到这里</string>
+    <string name="hud_group_moved_in">已移入聚合</string>
+    <string name="hud_overlay_add_widget_title">添加控件</string>
+    <string name="hud_overlay_daemon_connected">守护进程已连接</string>
+    <string name="hud_overlay_daemon_offline">守护进程未连接</string>
+    <string name="hud_overlay_toolbar_save">保存</string>
+    <string name="hud_overlay_toolbar_add">添加</string>
+    <string name="hud_overlay_toolbar_layout">布局</string>
+    <string name="hud_overlay_toolbar_exit">退出</string>
+    <string name="hud_overlay_label_key">按键</string>
+    <string name="hud_overlay_label_super">超级键</string>
+    <string name="hud_overlay_label_mouse">鼠标</string>
+    <string name="hud_overlay_label_touchpad">触摸板</string>
+    <string name="hud_overlay_label_scroll">滚动</string>
+    <string name="hud_overlay_label_dpad">方向键</string>
+    <string name="listening_countdown">正在监听…（%1$d 秒）</string>
+    <string name="key_binding_release">松开按键以保存</string>
+    <string name="status_current_none">当前：无</string>
+    <string name="status_current">当前：%1$s</string>
+    <string name="status_current_no_scancode">当前：%1$s —— 该按键不上报扫描码，沉浸模式无法使用它。请改绑音量+等硬件按键。</string>
+    <string name="keycode_unknown">键码 %1$d</string>
+    <string name="immersive_status_keycode">键码%1$d</string>
+    <string name="scancode_unknown">扫描码 %1$d</string>
+    <!-- Immersive mode -->
+    <string name="section_immersive">沉浸模式</string>
+    <string name="immersive_switch">启用沉浸模式</string>
+    <string name="immersive_hint">将触摸、键盘、鼠标和手柄输入直接交给 Linux 桌面，避免 Android 系统手势干扰。需要 root。在下方设置切换按键：按一次进入，再按一次退出；切换到其他应用时会自动退出。</string>
+    <string name="immersive_hud_touch_switch">沉浸模式下可触摸 HUD 控件</string>
+    <string name="immersive_hud_touch_hint">开启后，触摸屏被独占期间 HUD 按键、方向键、触摸板仍然可用；关闭则所有触摸直接交给桌面，HUD 只显示不响应。</string>
+    <string name="immersive_oplus_refresh_rate_switch">固定 OnePlus 高刷新率</string>
+    <string name="immersive_oplus_refresh_rate_hint">解决某些 OnePlus 设备接收不到输入事件导致的刷新率降低</string>
+    <string name="bind_immersive_key_button">绑定沉浸模式按键或组合键</string>
+    <string name="immersive_exited">已退出沉浸模式</string>
+    <string name="immersive_no_scancode">请先为沉浸模式绑定按键</string>
+    <string name="immersive_failed">无法进入沉浸模式：root 被拒绝或不可用</string>
+    <string name="immersive_no_devices">无法进入沉浸模式：没有可接管的输入设备</string>
+    <string name="immersive_controller_failed">无法进入沉浸模式：未能屏蔽 Android 手柄输入，已回滚输入接管</string>
+    <string name="immersive_controller_interrupted">沉浸模式已结束：Android 手柄接管失效，已释放输入接管</string>
+    <string name="immersive_interrupted">沉浸模式已结束，输入已交还安卓</string>
+    <string name="immersive_entering_mode">已进入沉浸模式：%1$s</string>
+
+    <string name="immersive_gold_unknown">无法确认 Gold 占用了哪些设备，将在不去避让的情况下启动</string>
+    <string name="immersive_selection_invalid">已保存的设备选择无效，请在“沉浸输入”设置中修正</string>
+    <string name="immersive_selection_filtered">所选设备全部由 Gold 占用，没有可接管的设备</string>
+    <!-- Immersive input sources -->
+    <string name="cat_immersive_title">沉浸模式</string>
+    <string name="cat_immersive_subtitle">全屏输入控制、切换按键与输入来源</string>
+    <string name="immersive_inputs_title">沉浸输入</string>
+    <string name="immersive_inputs_subtitle">选择沉浸模式从哪里获取输入</string>
+    <string name="section_immersive_inputs_source">输入来源</string>
+    <string name="section_immersive_inputs_direct">要接管的 event 节点</string>
+    <string name="section_immersive_inputs_scope">覆盖范围</string>
+
+    <string name="immersive_inputs_direct_blurb">当前：Anland 自己接管物理 event 节点，接管期间安卓看不到这些设备。需要 root。</string>
+    <string name="immersive_inputs_bus_hint">Gold 按配置重映射键盘，Anland 独占其输出并直接送入桌面。</string>
+    <string name="immersive_inputs_combined_hint">Anland 同时接管触摸、指针、手柄和 Gold 重映射后的键盘输出。</string>
+    <string name="immersive_inputs_bus_scope">需要 root 和 Gold Keyboard Remaps 模块。沉浸期间，重映射后的全部键盘按键（包括 Meta 和系统快捷键）直接送入桌面。触摸、鼠标和安卓手势仍可使用；离开 App 或锁屏时归还键盘。</string>
+    <string name="immersive_inputs_direct_hint">只有下面勾选的设备会被接管，包括手柄。Gold 已确认占用的设备会显示，但无法选择。手柄仅暂停安卓侧输入，Linux 桌面通过挂载的 /dev/input 直接读取。</string>
+    <string name="immersive_inputs_auto">自动选择设备</string>
+    <string-array name="immersive_source_options">
+        <item>Anland 接管设备（直连）</item>
+        <item>Gold 键盘直连桌面</item>
+        <item>触摸、指针、手柄直连 + Gold 键盘</item>
+    </string-array>
+    <string name="immersive_source_unavailable">需要 Gold Keyboard Remaps 模块，当前未安装或未运行</string>
+    <string name="immersive_auto_enter">自动进入沉浸模式</string>
+    <string name="immersive_auto_enter_hint">App 回到前台时自动将 Gold 键盘交给桌面，触摸和安卓手势仍可使用。</string>
+    <string name="immersive_inputs_loading">正在检查设备…</string>
+    <string name="immersive_inputs_found">Gold 占用的设备会显示，但无法选择。</string>
+    <string name="immersive_inputs_unknown">无法确认 Gold 占用了哪些设备，因此没有标记任何设备为已占用。这里没有任何设备可以确定是空闲的。</string>
+    <string name="immersive_inputs_occupied">✕ %1$s — 由 Gold 占用</string>
+    <string name="immersive_inputs_system_power">✕ %1$s — 为保留电源键控制，交由安卓处理</string>
+    <string name="device_class_keyboard">键盘</string>
+    <string name="device_class_keys">按键节点</string>
+    <string name="device_class_mouse">鼠标</string>
+    <string name="device_class_gamepad">手柄 / 摇杆</string>
+    <string name="device_class_touchpad">触摸板</string>
+    <string name="device_class_touchscreen">触摸屏</string>
+    <string name="bus_usb">USB</string>
+    <string name="bus_bluetooth">蓝牙</string>
+    <string name="bus_builtin">内置</string>
+    <string name="bus_virtual">虚拟</string>
+    <string name="bus_i2c">I2C</string>
+    <string name="bus_spi">SPI</string>
+    <string name="bus_other">总线 %1$s</string>
+    <string name="immersive_inputs_remembered">已保存：%1$s。当前可用：%2$s。</string>
+    <string name="immersive_inputs_all_filtered">你保存的设备全部由 Gold 占用。在情况改变前沉浸模式不会启动；你的选择保持不变。</string>
+    <string name="immersive_inputs_none">没有发现任何输入设备。</string>
+    <string name="immersive_inputs_unavailable">无法列出输入设备：root 被拒绝或不可用。</string>
+    <!-- Accessibility -->
+    <string name="accessibility_switch">无障碍按键拦截</string>
+    <string name="accessibility_hint">通过无障碍服务拦截功能键（Fn、F1-F12 等），并将平板键盘上报的返回/浏览器后退键转换为 ESC。如果外接键盘的 Fn 组合键或 ESC 无法正确传到桌面，请启用此项。需要在系统 设置 &gt; 无障碍 中授予无障碍权限（仅需一次）。</string>
+    <!-- Extra keys bar -->
+    <!-- Custom layout editor -->
+    <!-- Touchpad -->
+    <string name="touchpad_mode_switch">触摸板模式（相对移动）</string>
+    <string name="touchpad_hint">开启：手指滑动移动鼠标光标（相对）。关闭：触摸直接映射到屏幕（绝对）。</string>
+    <string name="pointer_capture_switch">捕获外接指针</string>
+    <string name="pointer_capture_hint">开启后将外接鼠标或触摸板锁定在桌面画面内并使用相对移动，移到屏幕顶部或底部不会呼出 Android 状态栏或导航栏。按 Android 返回键可暂时释放，点击桌面画面重新捕获；屏幕触摸不受影响。</string>
+    <string name="pointer_capture_released">外接指针已释放。点击桌面画面可重新捕获。</string>
+    <string name="mouse_sensitivity_label">触摸板指针灵敏度（加速度）</string>
+    <string name="mouse_accel_value">%1$.1f 倍</string>
+    <string name="scroll_reverse_switch">反向滚动</string>
+    <string name="scroll_reverse_hint">开启后内容跟随手指移动（“自然滚动”）。对屏上触摸板和物理触摸板的双指滚动同时生效。</string>
+    <string name="scroll_speed_label">双指滚动速度</string>
+    <string name="scroll_speed_value">%1$.2f</string>
+    <string name="threshold_factor_value">%1$.2f 倍触摸阈值</string>
+    <string name="scroll_threshold_label">滚动判定阈值</string>
+    <string name="scroll_threshold_hint">手指移动多远才算“在动”。如果双指开合被当成滚动，调低此值。</string>
+    <string name="move_threshold_label">手势定性阈值</string>
+    <string name="move_threshold_hint">主导手指移动多远才对双指手势定性。如果滚动起步迟滞，调低此值。</string>
+    <string name="gesture_scale_label">手势幅度</string>
+    <string name="gesture_scale_value">%1$.0f 像素</string>
+    <string name="gesture_scale_hint">转为触摸的手势（双指开合、三指及以上）会映射到以指针为中心、边长为此值的正方形内。值越大，相同的手指移动幅度越大。</string>
+    <string name="disable_multi_finger_switch">禁用双指开合与多指手势</string>
+    <string name="disable_multi_finger_hint">开启：双指捏合/张开和三指及以上的手势会被吞掉，不会传到桌面；双指滚动和双指右键仍正常。关闭：双指开合、多指手势作为触摸转发到桌面。</string>
+    <!-- Connection -->
+    <string name="socket_path_label">守护进程套接字路径</string>
+    <string name="second_window_label">打开第二个窗口（独立守护进程与标题）</string>
+    <string name="second_window_name_hint">窗口名称（如 work）</string>
+    <string name="second_window_open">打开第二个窗口</string>
+    <string name="root_switch">使用 root 连接（辅助程序）</string>
+    <string name="root_hint">启动一个 root 辅助程序（su）连接到套接字，并将连接传回应用。下次连接时生效（请重新打开应用）。</string>
+    <string name="topapp_switch">启用前台调度（root）</string>
+    <string name="topapp_hint">让 Linux 桌面获得 Android 前台 CPU 优先级。请在下方选择调度范围；下次连接时生效。</string>
+    <string name="topapp_mode_label">前台调度范围</string>
+    <string-array name="topapp_mode_options">
+        <item>1 - 当前焦点应用</item>
+        <item>2 - 整个桌面会话</item>
+    </string-array>
+    <string name="topapp_mode_focused_hint">模式 1：KWin 和当前活动应用的 scope 保持在 top-app。该 scope 中已有的进程及其子进程都会包含；焦点切换时恢复上一个应用。</string>
+    <string name="topapp_mode_whole_hint">模式 2：连接期间将整个 Anland 桌面进程树放入 top-app。后台应用和服务也会提升，功耗更高，但整个会话可获得最高调度优先级。</string>
+    <string name="topapp_stops_label">扫描结束进程名（可选）</string>
+    <string name="topapp_stops_hint">例如 systemd:init（用“:”分隔）；留空使用内置列表</string>
+    <string name="mic_switch">将麦克风转发到桌面</string>
+    <string name="mic_hint">桌面音频始终通过本设备的扬声器播放。启用此项还会把麦克风反向发送到桌面。下次连接时生效（请重新打开应用）。</string>
+    <string name="camera_switch">将摄像头转发到桌面</string>
+    <string name="camera_hint">允许桌面将本设备的摄像头作为视频源打开。仅在桌面正在录制时摄像头才会开启。下次返回应用时生效；首次使用会请求摄像头权限。</string>
+    <string name="audio_keepalive_switch">音频保活</string>
+    <string name="audio_keepalive_hint">保持音频输出流持续活跃，让 Linux 的短促系统音（音量提示、按键音）始终即时播放；会略增待机功耗。关闭时桌面静默约1.5秒后音频通路自动休眠，下次出声时自动唤醒。开启后若听感延迟不合预期，可能需要配合调整下方的「音频延迟」预设。</string>
+    <string name="audio_latency_title">音频延迟</string>
+    <string name="latency_speaker_label">扬声器（桌面 → 手机）</string>
+    <string name="latency_mic_label">麦克风（手机 → 桌面）</string>
+    <string name="latency_hint">更低的预设可降低延迟，但在设备繁忙时可能造成杂音/丢帧。返回桌面视图时生效。</string>
+    <!-- Resolution -->
+    <string name="width_hint">宽度（例如 1920）</string>
+    <string name="height_hint">高度（例如 1080）</string>
+    <string name="resolution_hint">选择预设或手动输入数值。填 0 表示原生分辨率。\"Screen ×\" 会按本设备面板（横向）缩放。下次连接时生效。</string>
+    <string name="auto_stretch_switch">自动拉伸显示</string>
+    <string name="auto_stretch_hint">开启时，显示内容会填满屏幕（必要时拉伸）。关闭时，显示内容保持自定义分辨率的宽高比，四周留黑边（信箱模式）。输入坐标会自动映射。</string>
+    <!-- Settings notification -->
+    <string name="notification_switch">显示设置通知</string>
+    <string name="notification_hint">应用打开时显示一条常驻通知，点击可直接进入设置。关闭后不再显示。下次返回应用时生效。</string>
+    <string name="notification_channel_name">Anland</string>
+    <string name="notification_channel_desc">Anland 快速访问</string>
+    <string name="notification_title">Anland</string>
+    <string name="notification_text">点击进入设置</string>
+    <!-- Toasts -->
+    <string name="toast_no_picker">没有可用的文件选择器</string>
+    <string name="toast_read_failed">无法读取文件</string>
+    <!-- Hardware key names -->
+    <string name="key_volume_up">音量+</string>
+    <string name="key_volume_down">音量-</string>
+    <string name="key_volume_mute">静音</string>
+    <string name="key_power">电源</string>
+    <string name="key_camera">相机</string>
+    <string name="key_headset_hook">耳机线控</string>
+    <string name="key_media_play_pause">播放/暂停</string>
+    <string name="key_media_next">下一曲</string>
+    <string name="key_media_previous">上一曲</string>
+    <string name="key_brightness_up">亮度+</string>
+    <string name="key_brightness_down">亮度-</string>
+    <string name="key_home">主屏</string>
+    <string name="key_back">返回</string>
+    <!-- Audio latency presets -->
+    <string-array name="latency_labels">
+        <item>自动（引擎默认）</item>
+        <item>超低（约 1 毫秒）</item>
+        <item>低（约 3 毫秒）</item>
+        <item>均衡（约 5 毫秒）</item>
+        <item>安全（约 10 毫秒）</item>
+        <item>宽松（约 20 毫秒）</item>
+    </string-array>
+    <!-- Resolution presets -->
+    <string-array name="res_preset_labels">
+        <item>预设…</item>
+        <item>自动（0×0，原生）</item>
+        <item>4K (3840×2160)</item>
+        <item>2K (2560×1440)</item>
+        <item>1080p (1920×1080)</item>
+        <item>720p (1280×720)</item>
+        <item>480p (854×480)</item>
+        <item>屏幕 × 1.0</item>
+        <item>屏幕 × 0.8</item>
+        <item>屏幕 × 0.75</item>
+        <item>屏幕 × 0.5</item>
+        <item>屏幕 × 0.25</item>
+    </string-array>
+    <string name="pad_tap">外接触摸板：合成点击</string>
+    <string name="pad_tip">控制指针捕获及沉浸模式外接触摸板的单指轻击、双指轻击和长按拖拽；关闭后实体按键仍然可用。屏幕触摸板不受影响。</string>
+    <string name="pad_guard">滚动结束后 %1$d ms 内忽略外接触摸板轻击（0 = 关闭）</string>
+    <string name="pad_debug">触摸板调试日志（AnlandTouchpad）</string>
+
+    <!-- HUD editor -->
+    <string name="hud_delete_short">删除</string>
+    <string name="hud_duplicate_short">复制</string>
+    <string name="hud_delete_confirm">确认？</string>
+    <string name="hud_title_button_properties">按钮属性</string>
+    <string name="hud_properties_title">%1$s 属性</string>
+    <string name="hud_dock_button_properties">扩展栏按钮属性</string>
+    <string name="hud_widget_super_gesture">超级手势</string>
+    <string name="hud_widget_trackpoint">指点杆</string>
+    <string name="hud_widget_touchpad">触摸板</string>
+    <string name="hud_widget_scrollbar">滚动条</string>
+    <string name="hud_widget_dpad">方向键</string>
+    <string name="hud_display_label">显示标签</string>
+    <string name="hud_width_dp">宽度（dp）：</string>
+    <string name="hud_height_dp">高度（dp）：</string>
+    <string name="hud_corner_dp">圆角（dp）：</string>
+    <string name="hud_opacity_percent">不透明度（%）：</string>
+    <string name="hud_action_mapping">动作映射：</string>
+    <string name="hud_main_action">主动作</string>
+    <string name="hud_popup_swipe_up">弹出动作（上滑）</string>
+    <string name="hud_swipe_actions">方向动作</string>
+    <string name="hud_direction_left">左</string>
+    <string name="hud_direction_right">右</string>
+    <string name="hud_direction_up">上</string>
+    <string name="hud_direction_down">下</string>
+    <string name="hud_trackpoint_mode">指点杆模式：</string>
+    <string name="hud_mode">模式</string>
+    <string name="hud_mode_mouse">鼠标</string>
+    <string name="hud_mode_scroll">滚动</string>
+    <string name="hud_orientation_vertical">竖向</string>
+    <string name="hud_orientation_horizontal">横向</string>
+    <string name="hud_sensitivity_x10">灵敏度（×10）：</string>
+    <string name="hud_deadzone_dp">死区（dp）：</string>
+    <string name="hud_color_theme">颜色主题：</string>
+    <string name="hud_haptic_feedback">触觉反馈</string>
+    <string name="hud_hold_to_repeat">按住时连续发送</string>
+    <string name="hud_nudge_position">微调位置：</string>
+    <string name="hud_unassigned">未分配</string>
+    <string name="hud_text_action">文本：%1$s</string>
+    <string name="hud_system_action">系统：%1$s</string>
+    <string name="hud_key_code">按键 %1$d</string>
+    <string-array name="hud_color_theme_names">
+        <item>石板色</item>
+        <item>青色</item>
+        <item>深红</item>
+        <item>琥珀</item>
+        <item>翡翠</item>
+        <item>隐匿</item>
+    </string-array>
+
+    <string name="hud_picker_back">返回</string>
+    <string name="hud_picker_title">选择按键 / 动作</string>
+    <string name="hud_picker_search">搜索按键…</string>
+    <string name="hud_tab_keys">按键</string>
+    <string name="hud_tab_mods_system">修饰键与系统</string>
+    <string name="hud_tab_combo">组合键</string>
+    <string name="hud_none">无</string>
+    <string name="hud_system_soft_keyboard">软键盘</string>
+    <string name="hud_system_virtual_keyboard">虚拟键盘</string>
+    <string name="hud_system_settings">设置</string>
+    <string name="hud_system_mouse_left">鼠标左键</string>
+    <string name="hud_system_mouse_right">鼠标右键</string>
+    <string name="hud_system_mouse_middle">鼠标中键</string>
+    <string name="hud_system_scroll_up">向上滚动</string>
+    <string name="hud_system_scroll_down">向下滚动</string>
+    <string name="hud_combo_slot">槽位 %1$d</string>
+    <string name="hud_combo_builder_hint">最多选择 3 个按键。高亮槽位为当前槽位，选择按键即可填入。</string>
+    <string name="hud_combo_clear_all">清除全部</string>
+    <string name="hud_combo_apply">应用组合键</string>
+    <string name="hud_combo_empty">（空）</string>
+    <string name="hud_layout_1">切换布局 1</string>
+    <string name="hud_layout_2">切换布局 2</string>
+    <string name="hud_layout_3">切换布局 3</string>
+    <string name="hud_slot_1">布局 1</string>
+    <string name="hud_slot_2">布局 2</string>
+    <string name="hud_slot_3">布局 3</string>
+    <string name="hud_export_choose">选择要导出的布局</string>
+    <string name="hud_import_choose">选择要覆盖的布局</string>
+    <string name="hud_import_source_choose">选择备份中的布局</string>
+    <string name="hud_appearance">外观</string>
+    <string name="hud_conditions">条件触发</string>
+    <string name="hud_send_on_release">松手发送（无法连续发送）</string>
+    <string name="hud_send_immediately">按下立即发送</string>
+    <string name="hud_system_toggle_hud_hidden">隐藏 / 恢复 HUD</string>
+    <string name="hud_long_press_action">长按触发</string>
+    <string name="hud_long_press_delay">长按时间（毫秒）</string>
+    <string name="hud_long_press_hint">松手发送模式下，长按触发后不会发送主动作；立即发送模式下，主动作已经发送。</string>
+    <string name="hud_resize_panel">拖动以调整属性面板大小</string>
+
+    <!-- The app selects the mode; KDE follows the reported buffer format. -->
+    <string name="hdr_switch">10bit HDR（实验性）</string>
+    <string name="hdr_hint">仅供支持 HDR10 的屏幕及更新后的 KDE、GNOME、Hyprland、Gamescope、Denial 后端使用。后端在重新连接时自动跟随此开关。修改开关后请关闭并重新打开桌面窗口；现有窗口保持原模式。固定输出 BT.2020/PQ，峰值 1000 nit。旁边的亮度按钮可即时调节 SDR 参考白。不自动降级到 SDR，不协商 HDR 元数据。</string>
+    <string name="hdr_error_title">HDR 连接被拒绝</string>
+    <string name="hdr_error_unsupported">当前显示模式未报告 HDR10/PQ 支持。此窗口已停止连接，未降级到 SDR。使用 SDR 时，请关闭桌面窗口、关闭此选项，再重新打开窗口；受支持的后端会自动跟随。</string>
+    <string name="hdr_error_surface">Android 无法配置或保持 10bit BT.2020/PQ Surface。此窗口已停止连接，未降级到 SDR。请在 Anland 日志中检查缓冲区格式或 Surface 错误。使用 SDR 时，请关闭桌面窗口、关闭此选项，再重新打开窗口；受支持的后端会自动跟随。</string>
+    <string name="hdr_brightness_button">亮度 · %1$d nit</string>
+    <string name="hdr_brightness_accessibility">HDR SDR 参考白：%1$d nit，调节亮度</string>
+    <string name="hdr_brightness_title">HDR 桌面亮度</string>
+    <string name="hdr_brightness_hint">调节 SDR 参考白，范围 80～500 nit，默认 203。整个桌面偏暗时可试试 300 或 400 nit。修改会自动保存，并即时应用到使用新版后端的已打开 HDR 窗口。这会调整桌面亮度，不改变黑位或 1000 nit 的 HDR 峰值。</string>
+    <string name="hdr_brightness_value">%1$d nit</string>
+    <string name="hdr_brightness_reset">恢复 203 nit</string>
+    <string name="hdr_content_gain_button">HDR 亮度增益 · %1$.2f×</string>
+    <string name="hdr_content_gain_accessibility">HDR 内容亮度增益：%1$.2f 倍，调节增益</string>
+    <string name="hdr_content_gain_title">HDR 亮度增益</string>
+    <string name="hdr_content_gain_hint">调节原生 HDR 内容亮度，范围 0.5×～2.0×，默认 1.0×。SDR 桌面亮度保持不变。修改会自动保存，并在更新后的后端中即时生效。高光仍受输出峰值限制；应用绘制在同一 HDR 画面内的菜单、字幕也会一起变化。</string>
+    <string name="hdr_content_gain_value">%1$.2f×</string>
+    <string name="hdr_content_gain_reset">恢复 1.0×</string>
+</resources>

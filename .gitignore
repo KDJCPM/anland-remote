@@ -1,0 +1,23 @@
+# Build output
+build/
+out/
+*.o
+*.so
+!android/app/src/main/jniLibs/**/.gitkeep
+!bridge/vendor/**/*.so
+# Android
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/captures/
+android/.idea/
+*.apk
+*.aab
+# CMake / CI
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+# Editors / OS
+.DS_Store
+*.swp
