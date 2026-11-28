@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p dist
           cp bridge/build/anland-re dist/
-          tar -C dist -czf anland-re-linux-x86_64.tar.gz anland-re
+          tar -C dist -czf anland-re-linux-aarch64.tar.gz anland-re
           file dist/anland-re
           dist/anland-re --help || true
 
