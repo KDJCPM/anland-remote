@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 #include "log.h"
 
@@ -99,6 +101,28 @@ bool parse_resolution(const std::string& text, uint32_t& width, uint32_t& height
 void request_stop() { g_stop_requested.store(true); }
 bool stop_requested() { return g_stop_requested.load(); }
 
+namespace {
+
+/* A connect() to the Anland socket succeeds only when a live daemon is already
+ * listening there.  A stale socket file does not accept connections and is
+ * safely replaced by the embedded daemon. */
+bool unix_socket_live(const std::string& path) {
+    if (path.size() >= sizeof(((struct sockaddr_un*)nullptr)->sun_path))
+        return false;
+    int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return false;
+    struct sockaddr_un address;
+    std::memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    std::strncpy(address.sun_path, path.c_str(), sizeof(address.sun_path) - 1);
+    const bool live = ::connect(fd, reinterpret_cast<struct sockaddr*>(&address),
+                                sizeof(address)) == 0;
+    ::close(fd);
+    return live;
+}
+
+}  // namespace
+
 Bridge::Bridge(Config config)
     : config_(std::move(config)),
       pipeline_(config_.sock_path, encoder_),
@@ -187,6 +211,10 @@ bool Bridge::init() {
         logf("fatal: %s", error.c_str());
         return false;
     }
+    if (!start_display_daemon(error)) {
+        logf("fatal: %s", error.c_str());
+        return false;
+    }
     pipeline_.start(config_default_);
 
     udp_.set_sink([this](InputBatch&& batch) { enqueue_input(std::move(batch)); });
@@ -232,6 +260,7 @@ void Bridge::shutdown() {
     }
     control_cv_.notify_all();
     pipeline_.stop();
+    daemon_.stop();
     if (control_thread_.joinable()) control_thread_.join();
 
     quic_.stop();
@@ -573,6 +602,17 @@ void Bridge::publish_encoder_config() {
 /* ------------------------------------------------------------------ */
 /* Status / HDR metadata.                                              */
 /* ------------------------------------------------------------------ */
+bool Bridge::start_display_daemon(std::string& error) {
+    if (unix_socket_live(config_.sock_path)) {
+        logf("using existing Anland display_daemon on %s",
+             config_.sock_path.c_str());
+        return true;
+    }
+    /* No live daemon: anland-re hosts the daemon itself so the compositor
+     * backend can connect to the usual --sock path without a second process. */
+    return daemon_.start(config_.sock_path, error);
+}
+
 bool Bridge::request_keyframe_coalesced() {
     const int64_t now = steady_now_us();
     {

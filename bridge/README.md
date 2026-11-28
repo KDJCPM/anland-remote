@@ -115,6 +115,19 @@ BO as `x2bgr10le`; SDR is fed to ffmpeg as `bgra`. This is the only combination
 that preserves colour order end-to-end with the unmodified Anland producers
 (HAL 43 is also the only HDR format they accept).
 
+## Embedded display_daemon
+
+`anland-re` does not require a separately launched `display_daemon`. On startup
+it probes `--sock` with a Unix `connect()`:
+
+* a live daemon there is used as-is;
+* otherwise `anland-re` starts the vendored daemon in-process, binding the same
+  path, and its Consumer side connects to it.
+
+The compositor backend therefore keeps connecting to the usual socket path, and
+one `anland-re` process is enough for both roles. Pass a different `--sock` if
+another daemon owns the default path.
+
 ## TCP settings protocol
 
 ```

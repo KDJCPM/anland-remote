@@ -51,6 +51,7 @@ endif()
 add_library(anland_vendor STATIC
   vendor/anland/common/socket_utils.c
   vendor/anland/libdisplay_consumer/display_consumer.c
+  vendor/anland/libdisplay_daemon/display_daemon.c
 )
 target_include_directories(anland_vendor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/vendor/anland)
 target_compile_options(anland_vendor PRIVATE -std=gnu11)
@@ -64,6 +65,7 @@ set(ANLAND_RE_SOURCES
   src/bridge.cpp
   src/capture_pipeline.cpp
   src/config.cpp
+  src/embedded_daemon.cpp
   src/encoder.cpp
   src/gbm_device.cpp
   src/log.cpp

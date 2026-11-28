@@ -16,6 +16,7 @@
 
 #include "capture_pipeline.h"
 #include "config.h"
+#include "embedded_daemon.h"
 #include "encoder.h"
 #include "input.h"
 #include "quic_server.h"
@@ -89,11 +90,13 @@ private:
     struct alr_hdr_metadata build_hdr_metadata() const;
     void publish_encoder_config();
     bool request_keyframe_coalesced();
+    bool start_display_daemon(std::string& error);
 
     Config config_;
     FfmpegCapabilities ffmpeg_caps_;
 
     Encoder encoder_;
+    EmbeddedDaemon daemon_;
     CapturePipeline pipeline_;
     QuicServer quic_;
     UdpInput udp_;

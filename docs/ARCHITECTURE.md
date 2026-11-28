@@ -6,7 +6,7 @@
 │  KWin / Weston / Mango / ...                                                           │
 │        │  Anland v3 producer (renders desktop into consumer dmabufs)                   │
 │        ▼                                                                                │
-│  display_daemon  ── AF_UNIX ──►  anland-re                                             │
+│  display_daemon (in-process, or external) ── AF_UNIX ──►  anland-re                   │
 │                                   ├─ Anland v3 consumer (buffer ownership, fences)     │
 │                                   ├─ GBM linear dmabuf capture                          │
 │                                   ├─ ffmpeg H.264 / HEVC encoder (Annex-B AUs)          │
@@ -36,8 +36,10 @@ display buffers, deposits them with the daemon, and presents the compositor's
 frames. On a phone that consumer is the Android Surface. In this project the
 consumer is `anland-re` on the host:
 
-1. The bridge connects to the daemon and allocates GBM dmabufs in the requested
-   resolution and format.
+1. `anland-re` ensures a daemon exists: it uses a live external daemon on
+   `--sock`, otherwise it hosts the vendored display_daemon in-process. It then
+   connects to that daemon as the Consumer and allocates GBM dmabufs in the
+   requested resolution and format.
 2. The daemon hands the compositor the same fds; the compositor renders its
    desktop directly into them.
 3. The bridge selects a buffer, waits for the render fence, maps the linear
