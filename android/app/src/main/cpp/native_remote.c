@@ -606,9 +606,16 @@ static QUIC_STATUS stream_send_frame(const QUIC_API_TABLE *api, HQUIC stream,
         return QUIC_STATUS_INVALID_PARAMETER;
 
     size_t total = sizeof(struct alr_frame_hdr) + len;
-    uint8_t *buf = (uint8_t *)malloc(total);
-    if (!buf)
+    /* MsQuic does NOT copy the QUIC_BUFFER descriptor array; it must stay valid
+     * until SEND_COMPLETE.  Keep the descriptor and the bytes in one heap
+     * allocation instead of passing a stack QUIC_BUFFER (which caused the
+     * worker thread to read a stale/freed descriptor). */
+    uint8_t *allocation =
+        (uint8_t *)malloc(sizeof(QUIC_BUFFER) + total);
+    if (!allocation)
         return QUIC_STATUS_OUT_OF_MEMORY;
+    QUIC_BUFFER *qbuf = (QUIC_BUFFER *)allocation;
+    uint8_t *buf = allocation + sizeof(QUIC_BUFFER);
 
     struct alr_frame_hdr hdr;
     memset(&hdr, 0, sizeof(hdr));
@@ -623,12 +630,12 @@ static QUIC_STATUS stream_send_frame(const QUIC_API_TABLE *api, HQUIC stream,
     if (len && payload)
         memcpy(buf + sizeof(hdr), payload, len);
 
-    QUIC_BUFFER qbuf;
-    qbuf.Length = (uint32_t)total;
-    qbuf.Buffer = buf;
-    QUIC_STATUS status = api->StreamSend(stream, &qbuf, 1, QUIC_SEND_FLAG_NONE, buf);
+    qbuf->Length = (uint32_t)total;
+    qbuf->Buffer = buf;
+    QUIC_STATUS status =
+        api->StreamSend(stream, qbuf, 1, QUIC_SEND_FLAG_NONE, qbuf);
     if (QUIC_FAILED(status))
-        free(buf); /* no SEND_COMPLETE will follow */
+        free(qbuf); /* no SEND_COMPLETE will follow */
     return status;
 }
 
