@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <gbm.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -129,25 +130,47 @@ bool GbmDevice::allocate(uint32_t width, uint32_t height, uint32_t drm_format,
         }
         Buffer buffer;
         buffer.bo = bo;
-        uint32_t stride = 0;
-        void* map_data = nullptr;
-        void* mapped = gbm_bo_map(bo, 0, 0, width, height, GBM_BO_TRANSFER_READ,
-                                  &stride, &map_data);
-        if (mapped == nullptr) {
-            error = "gbm_bo_map failed for a linear buffer";
+        buffer.stride = gbm_bo_get_stride(bo);
+        if (buffer.stride < width * 4u) {
+            error = "GBM stride " + std::to_string(buffer.stride) +
+                    " is smaller than " + std::to_string(width * 4u) + " bytes";
             gbm_bo_destroy(bo);
             release(out);
             out.clear();
             return false;
         }
-        buffer.map = mapped;
-        buffer.stride = stride;
-        if (stride < width * 4u) {
-            error = "GBM stride " + std::to_string(stride) + " is smaller than " +
-                    std::to_string(width * 4u) + " bytes";
-            release(out);
-            out.clear();
-            return false;
+        /* Prefer mmap()ing the exported dmabuf over gbm_bo_map(): some
+         * Mesa-for-Android/KGSL builds crash in dri_flush() when a mapped
+         * GBM BO is unmapped during a resolution change.  A direct CPU mapping
+         * has identical semantics for our read-only capture and is torn down
+         * with plain munmap(). */
+        const size_t map_size = static_cast<size_t>(buffer.stride) * height;
+        int dmabuf_fd = gbm_bo_get_fd(bo);
+        if (dmabuf_fd >= 0) {
+            void* mapped = ::mmap(nullptr, map_size, PROT_READ, MAP_SHARED,
+                                  dmabuf_fd, 0);
+            ::close(dmabuf_fd);
+            if (mapped != MAP_FAILED) {
+                buffer.map = mapped;
+                buffer.map_size = map_size;
+                buffer.mmap_backed = true;
+            }
+        }
+        if (buffer.map == nullptr) {
+            uint32_t stride = 0;
+            void* map_data = nullptr;
+            void* mapped = gbm_bo_map(bo, 0, 0, width, height, GBM_BO_TRANSFER_READ,
+                                      &stride, &map_data);
+            if (mapped == nullptr) {
+                error = "cannot map a linear GBM buffer (mmap and gbm_bo_map failed)";
+                gbm_bo_destroy(bo);
+                release(out);
+                out.clear();
+                return false;
+            }
+            buffer.map = mapped;
+            buffer.stride = stride;
+            buffer.mmap_backed = false;
         }
         out.push_back(buffer);
     }
@@ -158,7 +181,10 @@ void GbmDevice::release(std::vector<Buffer>& buffers) {
     for (Buffer& buffer : buffers) {
         if (buffer.bo == nullptr) continue;
         if (buffer.map != nullptr) {
-            gbm_bo_unmap(buffer.bo, buffer.map);
+            if (buffer.mmap_backed)
+                ::munmap(buffer.map, buffer.map_size);
+            else
+                gbm_bo_unmap(buffer.bo, buffer.map);
             buffer.map = nullptr;
         }
         gbm_bo_destroy(buffer.bo);

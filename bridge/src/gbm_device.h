@@ -22,7 +22,9 @@ public:
     struct Buffer {
         struct gbm_bo* bo = nullptr;
         void* map = nullptr;
+        size_t map_size = 0;
         uint32_t stride = 0;
+        bool mmap_backed = false;
     };
 
     GbmDevice() = default;
