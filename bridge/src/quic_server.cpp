@@ -1064,7 +1064,7 @@ void QuicServer::sender_main() {
                 bool sent = false;
                 size_t keyframe_bytes = frame.data.size();
                 const uint64_t keyframe_seq = frame.seq;
-                std::lock_guard<std::mutex> lock(api_mutex_);
+                std::unique_lock<std::mutex> lock(api_mutex_);
                 const bool size_ok = keyframe_bytes <= ALR_MAX_VIDEO_FRAME;
                 if (video_stream_ != nullptr && !size_ok) {
                     logf("QUIC: keyframe too large (%zu bytes > %u); dropped",
@@ -1092,8 +1092,11 @@ void QuicServer::sender_main() {
                             ALR_VIDEO_FLAG_KEYFRAME | (frame.hdr ? ALR_VIDEO_FLAG_HDR : 0),
                             frame.seq, frame.pts_us, std::move(frame.data), kf_id);
                         if (sent) {
-                            std::unique_lock<std::mutex> lock(kf_ack_mutex_);
-                            kf_ack_cv_.wait_for(lock, std::chrono::milliseconds(500),
+                            /* Do not hold api_mutex_ while waiting for the ack:
+                             * STATUS/HELLO/clipboard sends must stay responsive. */
+                            lock.unlock();
+                            std::unique_lock<std::mutex> ack_lock(kf_ack_mutex_);
+                            kf_ack_cv_.wait_for(ack_lock, std::chrono::milliseconds(750),
                                                 [this, kf_id] {
                                                     return kf_ack_done_id_ >= kf_id;
                                                 });
