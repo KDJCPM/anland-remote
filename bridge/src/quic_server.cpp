@@ -175,13 +175,30 @@ bool QuicServer::start(const QuicServerOptions& options, std::string& error) {
     settings.IsSet.SendBufferingEnabled = TRUE;
     settings.SendBufferingEnabled = TRUE;
     settings.IsSet.CongestionControlAlgorithm = TRUE;
-    settings.CongestionControlAlgorithm = QUIC_CONGESTION_CONTROL_ALGORITHM_CUBIC;
+    /* BBR is an experimental opt-in: the public header hides the enum unless
+     * preview features are enabled, and the linked MsQuic build may not include
+     * it. ConfigurationOpen is retried with CUBIC if BBR is rejected. */
+    const char* cc_env = std::getenv("ALR_CC");
+    const bool want_bbr = cc_env != nullptr &&
+                          (std::strcmp(cc_env, "bbr") == 0 ||
+                           std::strcmp(cc_env, "BBR") == 0);
+    const auto cc_bbr = static_cast<QUIC_CONGESTION_CONTROL_ALGORITHM>(1);
+    settings.CongestionControlAlgorithm =
+        want_bbr ? cc_bbr : QUIC_CONGESTION_CONTROL_ALGORITHM_CUBIC;
+    logf("QUIC: congestion control = %s", want_bbr ? "bbr" : "cubic");
 
     QUIC_BUFFER alpn;
     alpn.Length = static_cast<uint32_t>(std::strlen(ALR_ALPN));
     alpn.Buffer = const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(ALR_ALPN));
     status = api_->ConfigurationOpen(registration_, &alpn, 1, &settings,
                                      sizeof(settings), this, &configuration_);
+    if (QUIC_FAILED(status) && want_bbr) {
+        logf("QUIC: BBR is not supported by this MsQuic build (0x%x); falling back to CUBIC",
+             status);
+        settings.CongestionControlAlgorithm = QUIC_CONGESTION_CONTROL_ALGORITHM_CUBIC;
+        status = api_->ConfigurationOpen(registration_, &alpn, 1, &settings,
+                                         sizeof(settings), this, &configuration_);
+    }
     if (QUIC_FAILED(status)) {
         error = "MsQuic ConfigurationOpen failed";
         if (registration_ != nullptr) {

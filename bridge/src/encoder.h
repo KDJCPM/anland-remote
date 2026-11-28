@@ -134,6 +134,12 @@ private:
     GstAppSink* appsink_ = nullptr;
     std::thread reader_thread_;
 
+    bool skip_static_ = false;
+    bool have_last_hash_ = false;
+    bool force_keyframe_ = false;
+    uint64_t last_hash_ = 0;
+    int64_t last_submit_us_ = 0;
+
     std::atomic<bool> alive_{false};
     std::atomic<bool> stop_reader_{false};
     std::atomic<uint64_t> next_seq_{1};

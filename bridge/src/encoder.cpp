@@ -6,6 +6,8 @@
 #include <gst/video/video-event.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -28,6 +30,23 @@ void init_gstreamer_once() {
             if (error) g_error_free(error);
         }
     });
+}
+
+int64_t monotonic_us() {
+    using namespace std::chrono;
+    return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+/* Cheap sampled hash for the optional static-frame suppression.  It is not a
+ * content hash; it only needs to notice typical desktop changes cheaply. */
+uint64_t static_frame_hash(const uint8_t* data, size_t size) {
+    uint64_t hash = 1469598103934665603ull;
+    const size_t stride = 257;
+    for (size_t i = 0; i < size; i += stride) {
+        hash ^= data[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
 }
 
 bool factory_available(const char* name) {
@@ -127,6 +146,13 @@ EncoderCapabilities Encoder::probe_gstreamer() {
                         factory_available("videoconvert");
         logf("GStreamer: ready (x264enc=%s x265enc=%s)", caps.has_x264 ? "yes" : "no",
              caps.has_x265 ? "yes" : "no");
+        logf("GStreamer: hardware candidates vaapi=%s/%s nv=%s/%s v4l2=%s/%s",
+             factory_available("vah264enc") ? "h264" : "-",
+             factory_available("vah265enc") ? "h265" : "-",
+             factory_available("nvh264enc") ? "h264" : "-",
+             factory_available("nvh265enc") ? "h265" : "-",
+             factory_available("v4l2h264enc") ? "h264" : "-",
+             factory_available("v4l2h265enc") ? "h265" : "-");
     }
     return caps;
 }
@@ -184,6 +210,11 @@ bool Encoder::start_locked(const EncoderConfig& cfg, std::string& error) {
 
     config_ = cfg;
     ++generation_;
+    const char* skip_static = std::getenv("ALR_SKIP_STATIC");
+    skip_static_ = skip_static != nullptr && *skip_static != '\0' &&
+                   std::strcmp(skip_static, "0") != 0;
+    have_last_hash_ = false;
+    force_keyframe_ = true;
     {
         std::lock_guard<std::mutex> clock(config_mutex_);
         latest_config_ = VideoConfigInfo{};
@@ -322,6 +353,21 @@ bool Encoder::submit(std::vector<uint8_t>&& frame, int64_t pts_us) {
         if (frame.size() < expected) return false;
         frame.resize(expected);
     }
+    if (skip_static_) {
+        const uint64_t hash = static_frame_hash(frame.data(), frame.size());
+        const int64_t now = monotonic_us();
+        /* Always submit when an IDR was requested, and keep one frame every
+         * 500 ms so GStreamer cannot stall waiting for input. */
+        if (!force_keyframe_ && have_last_hash_ && hash == last_hash_ &&
+            now - last_submit_us_ < 500000) {
+            stat_dropped_.fetch_add(1);
+            return true;
+        }
+        last_hash_ = hash;
+        have_last_hash_ = true;
+        last_submit_us_ = now;
+    }
+    force_keyframe_ = false;
     GstBuffer* buffer = gst_buffer_new_allocate(nullptr, frame.size(), nullptr);
     if (buffer == nullptr) {
         stat_dropped_.fetch_add(1);
@@ -349,6 +395,7 @@ bool Encoder::submit(std::vector<uint8_t>&& frame, int64_t pts_us) {
 void Encoder::request_keyframe() {
     std::lock_guard<std::mutex> lock(lifecycle_);
     if (!running_ || appsrc_element_ == nullptr) return;
+    force_keyframe_ = true;
     GstEvent* event = gst_video_event_new_downstream_force_key_unit(
         GST_CLOCK_TIME_NONE, GST_CLOCK_TIME_NONE, GST_CLOCK_TIME_NONE, TRUE, 0);
     if (event == nullptr) return;
