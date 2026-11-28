@@ -608,7 +608,7 @@ bool Encoder::start_locked(const EncoderConfig& cfg, std::string& error) {
         std::lock_guard<std::mutex> clock(config_mutex_);
         config_ = fixed;
     }
-    generation_ = ++generation_;
+    ++generation_;
     stop_io_.store(false);
     alive_.store(true);
     running_ = true;

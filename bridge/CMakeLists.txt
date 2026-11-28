@@ -103,8 +103,13 @@ target_link_libraries(anland-re PRIVATE
 )
 if(TARGET msquic)
   target_link_libraries(anland-re PRIVATE msquic)
+  # Static archive link order: libmsquic.a references libnuma, so libnuma must
+  # appear *after* the archive. Put it on MsQuic's interface (transitive deps are
+  # emitted after the archive), not in anland-re's own direct dependency list.
+  set_property(TARGET msquic APPEND PROPERTY INTERFACE_LINK_LIBRARIES numa)
 elseif(TARGET msquic::msquic)
   target_link_libraries(anland-re PRIVATE msquic::msquic)
+  set_property(TARGET msquic::msquic APPEND PROPERTY INTERFACE_LINK_LIBRARIES numa)
 else()
   message(FATAL_ERROR "MsQuic target was not created by FetchContent")
 endif()
