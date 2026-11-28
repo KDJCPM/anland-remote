@@ -13,8 +13,7 @@ Linux host and a **Android 12+ client** derived from the Anland consumer app.
 - `android/` — the Android application, based on the Anland consumer template.
   It replaces the local Unix-socket consumer with the remote QUIC/UDP client,
   keeps multi-touch, the on-screen touchpad, HUD/keyboard bindings, display
-  presets, HDR output and immersive mode. A dedicated native render thread adds
-  a small PTS jitter buffer before releasing MediaCodec output to the Surface.
+  presets, HDR output and immersive mode.
 - `common/` — the packed wire protocol shared by both sides.
 - `docs/` — [architecture](docs/ARCHITECTURE.md), [protocol](docs/PROTOCOL.md),
   [build instructions](docs/BUILD.md), [feature mapping](docs/FEATURES.md).
