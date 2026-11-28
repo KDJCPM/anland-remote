@@ -37,7 +37,7 @@ QUIC 和 TCP 设置监听使用同一个 `alre` 端口号（UDP/TCP 各自独立
 ## 构建
 
 全部由 GitHub Actions 构建：
-[`.github/workflows/build.yml`](.github/workflows/build.yml) 会产出
+`Build-Linux`、`Build-Linux-Static`、`Build_APK` 三个工作流会产出
 `anland-re-linux-x86_64.tar.gz`、debug APK 和已签名的 release APK。
 不在本机编译。首次构建会从源码编译 MsQuic 和其内置 OpenSSL，耗时较长。
 

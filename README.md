@@ -39,9 +39,9 @@ Install the APK, open **Settings → Connection**, set
 ## Builds
 
 All builds are produced by GitHub Actions
-([`.github/workflows/build.yml`](.github/workflows/build.yml)): a Linux bridge
-tarball and debug plus signed-release APKs are attached to every successful
-run. No local Android SDK is required. The release APK is signed with the CI
+(`Build-Linux`, `Build-Linux-Static`, `Build_APK`): Linux bridge tarballs for
+x86_64 and aarch64, a static-runtime bridge variant, and debug plus signed-release
+APKs are attached to successful runs. No local Android SDK is required. The release APK is signed with the CI
 debug key so it is directly installable for testing; replace the signing key
 for any real distribution.
 

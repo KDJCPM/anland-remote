@@ -1,4 +1,4 @@
-name: Build
+name: Build_APK
 
 on:
   push:
@@ -14,52 +14,7 @@ env:
   ANDROID_NDK_VERSION: 29.0.13113456
 
 jobs:
-  bridge:
-    name: Bridge (Linux x86_64)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config git ca-certificates \
-            libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
-
-      - name: Cache MsQuic build
-        uses: actions/cache@v4
-        with:
-          path: bridge/build/_deps/msquic-src
-          key: msquic-v2.6.4-${{ runner.os }}
-
-      - name: Configure
-        run: cmake -S bridge -B bridge/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build bridge/build --parallel
-
-      - name: Run bridge unit tests
-        run: ctest --test-dir bridge/build --output-on-failure
-
-      - name: Package
-        run: |
-          mkdir -p dist
-          cp bridge/build/anland-re dist/
-          tar -C dist -czf anland-re-linux-x86_64.tar.gz anland-re
-          file dist/anland-re
-          dist/anland-re --help || true
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: anland-re-linux-x86_64
-          path: anland-re-linux-x86_64.tar.gz
-          if-no-files-found: error
-
-  android:
+  apk:
     name: Android APK
     runs-on: ubuntu-24.04
     steps:
@@ -84,11 +39,6 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" "ndk;${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-          # Make both sdkmanager and `ndk-build` discoverable regardless of the
-          # runner image's cmdline-tools directory version.
-          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)"
-          test -n "$SDKMANAGER"
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
 
       - name: Fetch prebuilt MsQuic for Android
         run: |

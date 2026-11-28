@@ -1,0 +1,73 @@
+name: Build-Linux-Static
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-static:
+    name: Linux Static ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config git ca-certificates \
+            libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+
+      - name: Cache MsQuic build
+        uses: actions/cache@v4
+        with:
+          path: bridge/build/_deps/msquic-src
+          key: msquic-v2.6.4-static-${{ matrix.arch }}
+
+      - name: Configure
+        run: |
+          cmake -S bridge -B bridge/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DALR_STATIC_RUNTIME=ON
+
+      - name: Build
+        run: cmake --build bridge/build --parallel
+
+      - name: Run bridge unit tests
+        run: ctest --test-dir bridge/build --output-on-failure
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp bridge/build/anland-re dist/
+          # Record the remaining dynamic dependencies for users. GStreamer
+          # plugins and the GPU stack (GBM/libdrm) are intentionally shared.
+          if command -v ldd >/dev/null 2>&1; then
+            ldd dist/anland-re > dist/ldd.txt || true
+          fi
+          file dist/anland-re
+          dist/anland-re --help || true
+          tar -C dist -czf "anland-re-linux-${{ matrix.arch }}-static.tar.gz" \
+            anland-re ldd.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anland-re-linux-${{ matrix.arch }}-static
+          path: anland-re-linux-${{ matrix.arch }}-static.tar.gz
+          if-no-files-found: error

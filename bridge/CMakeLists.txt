@@ -11,6 +11,11 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Link the C++/GCC runtime and the pinned MsQuic/OpenSSL archives statically.
+# GStreamer, GBM and libdrm stay shared: GStreamer plugins are inherently
+# loadable modules, and the GPU stack must match the host driver.
+option(ALR_STATIC_RUNTIME "Statically link the C++/GCC runtime where possible" OFF)
+
 include(FetchContent)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -97,6 +102,9 @@ target_include_directories(anland-re PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/com
 target_compile_options(anland-re PRIVATE -Wall -Wextra)
 # Keep symbols available for the crash backtrace handler.
 target_link_options(anland-re PRIVATE -rdynamic)
+if(ALR_STATIC_RUNTIME)
+  target_link_options(anland-re PRIVATE -static-libgcc -static-libstdc++)
+endif()
 target_link_libraries(anland-re PRIVATE
   anland_vendor
   Threads::Threads

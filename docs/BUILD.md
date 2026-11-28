@@ -5,10 +5,15 @@ build path.
 
 ## GitHub Actions
 
-`.github/workflows/build.yml` produces:
+The workflows are split as follows:
 
-* `anland-re-linux-x86_64.tar.gz` — the bridge binary.
-* `anland-remote-android` — debug and release APKs.
+* `Build-Linux` — matrix `x86_64` on `ubuntu-24.04` and `aarch64` on
+  `ubuntu-24.04-arm`; produces `anland-re-linux-<arch>.tar.gz`.
+* `Build-Linux-Static` — same two-container matrix, builds with
+  `-DALR_STATIC_RUNTIME=ON`; the C++/GCC runtime and MsQuic/OpenSSL are linked
+  statically. GStreamer, GBM and libdrm remain shared because GStreamer plugins
+  and the GPU driver stack must be loaded by the host.
+* `Build_APK` — JDK/Android SDK/NDK job; produces debug and signed-release APKs.
 
 `.github/workflows/protocol.yml` compiles and runs the packed-layout tests.
 
