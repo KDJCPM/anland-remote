@@ -23,13 +23,16 @@ Requirements (Ubuntu 24.04):
 
 ```
 build-essential cmake ninja-build pkg-config git \
-libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev
+libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev \
+libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 ```
 
 Runtime:
 
 * a working DRM render node (`/dev/dri/renderD128`, or `ALR_DRM_DEVICE`)
-* `ffmpeg` with `libx264` (SDR) and ideally `libx265` (HDR)
+* GStreamer 1.0 with `x264enc` (SDR) and ideally `x265enc` (HDR),
+  e.g. `libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev` plus
+  `gstreamer1.0-plugins-ugly` / `gstreamer1.0-plugins-bad`
 * the Anland v3 daemon and compositor backend
 * permission to write the top-app cgroup if foreground scheduling is enabled
 

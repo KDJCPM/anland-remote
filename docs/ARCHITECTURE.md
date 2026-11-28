@@ -9,8 +9,8 @@
 │  display_daemon (in-process, or external) ── AF_UNIX ──►  anland-re                   │
 │                                   ├─ Anland v3 consumer (buffer ownership, fences)     │
 │                                   ├─ GBM linear dmabuf capture                          │
-│                                   ├─ ffmpeg H.264 / HEVC encoder (Annex-B AUs)          │
-│                                   ├─ QUIC server  (control, video, keyboard, datagrams) │
+│                                   ├─ GStreamer H.264 / HEVC encoder (Annex-B AUs)          │
+│                                   ├─ QUIC server  (control, video, clipboard, datagrams) │
 │                                   ├─ TCP listener (settings / foreground scheduler)     │
 │                                   └─ UDP listener (touch / pointer / tablet)            │
 └───────────────────────────────────────┬────────────────────────────────────────────────┘
@@ -59,11 +59,12 @@ daemon, compositor backend, and existing Anland setup unchanged.
 * **QUIC datagrams** — non-key access units. They are fragmented to <= 1100
   bytes, never retransmitted, and dropped on gaps. The app requests a fresh
   keyframe when it detects a gap.
-* The encoder is `ffmpeg` driven over pipes. SDR is H.264 (`libx264`,
-  `-tune zerolatency`, AUD-delimited access units). HDR is 10-bit HEVC
-  (`libx265`, BT.2020/PQ), with `ALR_MSG_HDR_METADATA` carrying H.273 and
-  mastering-display values. No libav* headers are needed to build the bridge,
-  only the `ffmpeg` executable at runtime.
+* The encoder runs in-process in GStreamer: `appsrc` → `videoconvert` →
+  `x264enc`/`x265enc` → parser → `appsink`. SDR is H.264
+  (`x264enc tune=zerolatency speed-preset=ultrafast`); HDR is 10-bit HEVC
+  (`x265enc`, BT.2020/PQ). IDR requests use GStreamer force-key-unit events
+  rather than restarting the encoder. `ALR_MSG_HDR_METADATA` carries H.273 and
+  mastering-display values.
 
 ## Input path
 

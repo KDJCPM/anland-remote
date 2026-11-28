@@ -61,7 +61,7 @@ struct PipelineConfig {
  * We allocate our GBM buffers in DRM_FORMAT_XRGB8888 / DRM_FORMAT_ABGR2101010
  * (see gbm_device.cpp): SDR matches HAL 5's B,G,R,A byte order, and the 10-bit
  * fourcc matches HAL 43's ABGR/R-low storage.  The encoder reads the mapped BO
- * with ffmpeg `x2bgr10le` (R low) for HDR and `bgra` for SDR, matching what the
+ * with GStreamer `BGR10A2_LE` (R low) for HDR and `BGRA` for SDR, matching what the
  * producer writes; see capture_pipeline.cpp/encoder.cpp. */
 constexpr uint32_t kAnlandFormatBgra8888 = 5;
 constexpr uint32_t kAnlandFormatRgba1010102 = 43;

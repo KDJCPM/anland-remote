@@ -5,10 +5,9 @@
  * encoder (x264enc/x265enc) and parser run inside the bridge process, and a
  * reader thread pulls complete Annex-B access units from `appsink`.
  *
- * Replacing the old ffmpeg child-process/pipe design removes a process, two
- * pipe copies and the pipe back-pressure problems, and lets IDR requests use
- * GStreamer's downstream force-key-unit event instead of restarting the
- * encoder.
+ * The in-process pipeline removes the old child-process/pipe design and lets
+ * IDR requests use GStreamer's downstream force-key-unit event instead of
+ * restarting the encoder.
  */
 #ifndef ALR_ENCODER_H
 #define ALR_ENCODER_H

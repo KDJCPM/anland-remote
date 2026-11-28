@@ -2,7 +2,7 @@
 
 `anland-re` is an **Anland v3 Consumer** that runs on the Linux host with the
 compositor. It takes ownership of the compositor-rendered dmabufs (through the
-Anland daemon), captures them with GBM/DRM, encodes with `ffmpeg`, and serves
+Anland daemon), captures them with GBM/DRM, encodes in-process with GStreamer, and serves
 the result to the Android client over QUIC:
 
 ```
@@ -10,9 +10,9 @@ compositor ── Anland v3 dmabufs ──► anland-re ── QUIC  (alre port)
                                         │  ├─ control stream (HELLO/STATUS/…)
                                         │  ├─ reliable video stream (config, keyframes)
                                         │  ├─ QUIC datagrams (non-key frames)
-                                        │  └─ keyboard/clipboard stream
+                                        │  └─ QUIC clipboard stream
                                         ├─ bare UDP (touch/pointer/tablet)
-                                        └─ TCP (settings / foreground scheduling)
+                                        └─ TCP (settings / keyboard / foreground scheduling)
 ```
 
 The wire protocol is documented in [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md);
@@ -25,7 +25,8 @@ Ubuntu 24.04 (the CI image):
 ```sh
 sudo apt-get install -y \
   build-essential cmake ninja-build pkg-config git ca-certificates \
-  libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev
+  libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
 cmake -S bridge -B bridge/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build bridge/build --parallel
@@ -79,9 +80,9 @@ usage; any invalid argument exits non-zero with usage on stderr.
   The bridge tries `ALR_DRM_DEVICE` first, then `/dev/dri/renderD128`,
   `/dev/dri/renderD129`, … If no render node is usable it logs a clear fatal
   error and exits non-zero.
-* **ffmpeg** with `libx264` (SDR H.264) and, for HDR, `libx265` (10-bit HEVC).
-  Override the executable with `ALR_FFMPEG`. If `libx265` is missing the bridge
-  still runs and reports SDR H.264 to clients that request HDR.
+* **GStreamer 1.0** with `x264enc` (SDR H.264) and, for HDR, `x265enc`
+  (10-bit HEVC). If x265 is missing the bridge still runs and reports SDR
+  H.264 to clients that request HDR.
 * The **Anland v3 daemon** and a patched compositor backend (KWin/niri/…)
   providing the producer side of the protocol.
 * Permission to write the configured cgroup when foreground scheduling is
@@ -92,7 +93,7 @@ usage; any invalid argument exits non-zero with usage on stderr.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ALR_DRM_DEVICE` | autodetect | DRM render node path |
-| `ALR_FFMPEG` | `ffmpeg` | ffmpeg executable |
+| `ALR_GBM_FORCE_MAP` | unset | force the `gbm_bo_map` fallback (diagnostics) |
 | `ALR_TOPAPP_CGROUP` | `/sys/fs/cgroup` | cgroup v2 directory whose `cgroup.procs` receives promoted PIDs (may also point directly at a `…/cgroup.procs` file) |
 
 ## Pixel formats and Anland format codes
@@ -110,8 +111,8 @@ Anland v3 carries Android HAL pixel-format numbers in `screen_info.format` and
 The bridge allocates its GBM buffers as `DRM_FORMAT_XRGB8888` (SDR) and
 `DRM_FORMAT_ABGR2101010` (HDR), and reports the HAL code that makes the
 producer's byte order match: **5** for SDR and **43** for HDR. For HDR this
-means the producer writes an R-low 10:10:10:2 word, so ffmpeg reads the mapped
-BO as `x2bgr10le`; SDR is fed to ffmpeg as `bgra`. This is the only combination
+means the producer writes an R-low 10:10:10:2 word, so GStreamer receives the
+mapped BO as `BGR10A2_LE`; SDR is fed as `BGRA`. This is the only combination
 that preserves colour order end-to-end with the unmodified Anland producers
 (HAL 43 is also the only HDR format they accept).
 
@@ -151,7 +152,7 @@ connections are closed after 30 s. Errors are
 
 * One capture thread owns the Anland v3 connection and drives the whole
   buffer/fence cycle: `select_dmabuf` → `refresh_done` (render fence) → map the
-  linear BO → copy into a recycled packed frame → `ffmpeg` stdin. A bounded
+  linear BO → copy into a packed frame → GStreamer `appsrc`. A bounded
   encoder queue drops the oldest frame rather than blocking capture.
 * The vendored library starts each connection in its "fallback" state and only
   becomes active once the daemon acknowledges the buffer handoff; the bridge

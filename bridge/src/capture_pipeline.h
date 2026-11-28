@@ -6,7 +6,7 @@
  *     require a fresh connection because the daemon validates screen_info once)
  *   - selects a dmabuf, waits for the render fence returned by refresh_done(),
  *     maps the linear BO, copies it into an owned packed frame and feeds the
- *     ffmpeg encoder
+ *     GStreamer encoder
  *   - on fallback / daemon loss it tears the connection down and reconnects with
  *     capped exponential backoff (never a busy loop)
  *
@@ -86,7 +86,7 @@ public:
      * callers: only the shared gate is taken. */
     bool push_input_batch(const InputBatch& batch);
 
-    /* Restart ffmpeg to force an IDR. */
+    /* Request a forced IDR. */
     bool request_keyframe();
 
     Encoder& encoder() { return encoder_; }

@@ -10,7 +10,7 @@ definitions live in [`common/anland_remote_protocol.h`](../common/anland_remote_
 
 | Transport | Port | Direction | Carries |
 |---|---|---|---|
-| QUIC over UDP | `alre` (default 8080) | bidirectional | control, keyboard, reliable video stream, QUIC datagrams |
+| QUIC over UDP | `alre` (default 8080) | bidirectional | control, clipboard, reliable video stream, QUIC datagrams |
 | Bare UDP | `udp` (default 8081) | app → bridge | touch, pointer and tablet input only |
 | TCP | `alre` (same number as QUIC) | bidirectional | private settings / foreground scheduling |
 
@@ -35,8 +35,8 @@ It carries `VIDEO_CONFIG`, `HDR_METADATA` and every keyframe
 (`VIDEO_FRAME` with `ALR_VIDEO_FLAG_KEYFRAME`). It is the only path for HDR
 metadata, as required.
 
-The app opens a second client-initiated **bidirectional keyboard stream** for
-`KEY_EVENT`, `TEXT_INPUT` and `CLIPBOARD_SET`. The bridge sends
+The app opens a second client-initiated **bidirectional clipboard stream** for
+`CLIPBOARD_SET` / `CLIPBOARD_DATA`; keyboard and text input use TCP (section 6). The bridge sends
 `CLIPBOARD_DATA` back on the same stream. Stream data is a sequence of frames;
 each frame is exactly `struct alr_frame_hdr` followed by `hdr.size` payload bytes.
 A stream is not reset between messages.

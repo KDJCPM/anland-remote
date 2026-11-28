@@ -6,7 +6,7 @@
 Linux 主机上的 **`anland-re` 桥接器**作为 Anland v3 的 Consumer 接收合成器画面，
 编码后通过 QUIC/UDP 发送；Android 12+ 客户端基于 Anland 原应用模板，负责解码显示与输入。
 
-- `bridge/` — `anland-re`：Anland v3 Consumer、GBM 抓屏、ffmpeg 编码、QUIC 服务、
+- `bridge/` — `anland-re`：Anland v3 Consumer、GBM 抓屏、GStreamer 编码、QUIC 服务、
   裸 UDP 触控、TCP 设置/前台调度；若 `--sock` 上没有已运行的 display_daemon，
   桥接器会在进程内自行承担 daemon 的 rendezvous 工作，因此单个二进制即可。
 - `android/` — 基于 Anland `legacy` 分支应用模板的远程客户端，保留多点触控、
