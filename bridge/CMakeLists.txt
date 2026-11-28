@@ -97,6 +97,9 @@ target_link_libraries(anland-re PRIVATE
   PkgConfig::GBM
   dl
   m
+  rt
+  # MsQuic's static archive does not re-export its own system dependencies.
+  numa
 )
 if(TARGET msquic)
   target_link_libraries(anland-re PRIVATE msquic)
