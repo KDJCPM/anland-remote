@@ -8,7 +8,7 @@ int main(void)
     assert(sizeof(struct alr_frame_hdr) == 32);
     assert(sizeof(struct alr_input_event) == 20);
     assert(sizeof(struct alr_input_packet) == 16);
-    assert(sizeof(struct alr_datagram_hdr) == 36);
+    assert(sizeof(struct alr_datagram_hdr) == 32);
     assert(sizeof(struct alr_hello_req) == 48);
     assert(sizeof(struct alr_hello_resp) == 96);
     assert(sizeof(struct alr_video_config) == 32);

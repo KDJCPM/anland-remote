@@ -93,7 +93,6 @@ struct alr_frame_hdr {
     uint16_t type;
     uint32_t flags;
     uint32_t size;
-    uint32_t reserved;
     uint64_t seq;
     int64_t  pts_us;
 } __attribute__((packed));
@@ -272,7 +271,7 @@ static inline uint64_t alr_get_u64(const void *p)
 ALR_STATIC_ASSERT(sizeof(struct alr_frame_hdr) == 32, frame_hdr);
 ALR_STATIC_ASSERT(sizeof(struct alr_input_event) == 20, input_event);
 ALR_STATIC_ASSERT(sizeof(struct alr_input_packet) == 16, input_packet);
-ALR_STATIC_ASSERT(sizeof(struct alr_datagram_hdr) == 36, datagram_hdr);
+ALR_STATIC_ASSERT(sizeof(struct alr_datagram_hdr) == 32, datagram_hdr);
 ALR_STATIC_ASSERT(sizeof(struct alr_hello_req) == 48, hello_req);
 ALR_STATIC_ASSERT(sizeof(struct alr_hello_resp) == 96, hello_resp);
 ALR_STATIC_ASSERT(sizeof(struct alr_video_config) == 32, video_config);
