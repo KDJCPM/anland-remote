@@ -578,9 +578,11 @@ void QuicServer::handle_connection_event(ConnCtx* ctx, QUIC_CONNECTION_EVENT* ev
                     if (control_stream_ == nullptr) {
                         stream_ctx->kind = StreamCtx::Kind::Control;
                         control_stream_ = stream_ctx;
+                        logf("QUIC: client stream -> control");
                     } else if (keyboard_stream_ == nullptr) {
                         stream_ctx->kind = StreamCtx::Kind::Keyboard;
                         keyboard_stream_ = stream_ctx;
+                        logf("QUIC: client stream -> keyboard");
                     } else {
                         logf("QUIC: unexpected third bidirectional client stream");
                     }

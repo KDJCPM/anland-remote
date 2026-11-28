@@ -310,6 +310,10 @@ void Bridge::on_disconnect_request() {
 }
 
 void Bridge::on_key_event(const struct alr_key_event& event) {
+    const uint64_t seen = key_events_received_.fetch_add(1) + 1;
+    if (seen <= 16)
+        logf("input: key event #%llu action=%u code=%d",
+             static_cast<unsigned long long>(seen), event.action, event.keycode);
     InputBatch batch;
     struct InputEvent input{};
     std::memset(&input, 0, sizeof(input));
@@ -426,7 +430,8 @@ void Bridge::input_main() {
             batch = std::move(input_queue_.front());
             input_queue_.pop_front();
         }
-        pipeline_.push_input_batch(batch);
+        if (!pipeline_.push_input_batch(batch))
+            input_forward_errors_.fetch_add(1);
     }
 }
 
@@ -675,10 +680,13 @@ std::string Bridge::tcp_status_line() {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "ALR1 OK width=%u height=%u codec=%s hdr=%u fps=%u bitrate=%u "
-                  "frames=%u dropped=%u clients=%u udp_port=%u uptime=%llu",
+                  "frames=%u dropped=%u clients=%u udp_port=%u keys=%llu "
+                  "input_errors=%llu uptime=%llu",
                   status.width, status.height, codec_name(static_cast<Codec>(status.codec)),
                   status.hdr, status.fps, status.bitrate_kbps, status.frames_sent,
                   status.frames_dropped, status.clients, config_.udp_port,
+                  static_cast<unsigned long long>(key_events_received_.load()),
+                  static_cast<unsigned long long>(input_forward_errors_.load()),
                   static_cast<unsigned long long>(status.uptime_ms));
     return std::string(buffer);
 }
@@ -693,6 +701,30 @@ std::string Bridge::handle_tcp_request(const TcpRequest& request) {
     }
     if (command == "PING") {
         return "ALR1 OK pong=1";
+    }
+    if (command == "KEY") {
+        int code = 30;
+        int action = 0;
+        auto code_it = request.args.find("code");
+        if (code_it != request.args.end()) {
+            try { code = std::stoi(code_it->second); } catch (...) { code = 30; }
+        }
+        auto action_it = request.args.find("action");
+        if (action_it != request.args.end()) {
+            try { action = std::stoi(action_it->second); } catch (...) { action = 0; }
+        }
+        InputBatch batch;
+        struct InputEvent input{};
+        std::memset(&input, 0, sizeof(input));
+        input.type = INPUT_TYPE_KEY;
+        input.key.action = action;
+        input.key.keycode = code;
+        batch.events.push_back(input);
+        enqueue_input(std::move(batch));
+        char buffer[96];
+        std::snprintf(buffer, sizeof(buffer), "ALR1 OK key_code=%d action=%d",
+                      code, action);
+        return std::string(buffer);
     }
     if (command == "KEYFRAME") {
         const bool scheduled = request_keyframe_coalesced();

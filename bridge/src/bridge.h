@@ -108,6 +108,8 @@ private:
     PipelineConfig config_default_;
 
     std::atomic<bool> stopping_{false};
+    std::atomic<uint64_t> key_events_received_{0};
+    std::atomic<uint64_t> input_forward_errors_{0};
 
     /* IDR requests can arrive from the control worker, TCP and HELLO at almost
      * the same time.  Rebuilding the ffmpeg child for each one would stall the
