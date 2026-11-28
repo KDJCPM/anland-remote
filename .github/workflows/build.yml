@@ -132,8 +132,12 @@ jobs:
           APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -1)"
           test -n "$APKSIGNER"
           KEYSTORE="$HOME/.android/debug.keystore"
-          test -f "$KEYSTORE"
-          mkdir -p dist
+          mkdir -p "$(dirname "$KEYSTORE")" dist
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair -keystore "$KEYSTORE" -storepass android \
+              -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android \
             --key-pass pass:android \
             --in android/app/build/outputs/apk/release/app-release-unsigned.apk \
