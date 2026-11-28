@@ -391,6 +391,13 @@ static void set_surface_dataspace(struct remote_state *s);
 /* Small utilities.                                                    */
 /* ------------------------------------------------------------------ */
 
+static uint64_t mono_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
+
 static uint64_t mono_ms(void)
 {
     struct timespec ts;
@@ -1698,6 +1705,15 @@ static void stream_append(struct remote_state *s, int kind, const uint8_t *data,
 /* MediaCodec decoder (decode thread only).                            */
 /* ------------------------------------------------------------------ */
 
+#define RENDER_QUEUE_CAP 4
+#define RENDER_JITTER_US 25000
+#define RENDER_LATE_DROP_US 200000
+
+struct render_item {
+    size_t idx;
+    int64_t pts_us;
+};
+
 struct decoder {
     struct remote_state *s;
     AMediaCodec *codec;
@@ -1711,6 +1727,25 @@ struct decoder {
     int64_t next_pts;
     uint8_t *pending_extradata;
     size_t pending_extradata_size;
+
+    /* Output buffers are handed to a dedicated render/pacing thread instead of
+     * being released inline by the decode thread.  The render thread releases
+     * them in PTS order at a small, adaptive delay, smoothing network jitter. */
+    pthread_mutex_t render_lock;
+    pthread_cond_t render_cond;
+    pthread_t render_thread;
+    bool render_thread_started;
+    bool render_stop;
+    struct render_item render_q[RENDER_QUEUE_CAP];
+    int render_head;
+    int render_tail;
+    int render_count;
+    bool render_anchor_valid;
+    bool render_failed;
+    int64_t render_anchor_wall_us;
+    int64_t render_anchor_pts_us;
+    uint64_t render_frames;
+    uint64_t render_dropped;
 };
 
 static uint64_t hash_bytes(const uint8_t *data, size_t len)
@@ -1730,8 +1765,144 @@ static void decoder_clear_pending(struct decoder *d)
     d->pending_extradata_size = 0;
 }
 
+static void decoder_render_stop(struct decoder *d);
+
+static void render_release_items(struct decoder *d, struct render_item *items,
+                                 int count, bool render)
+{
+    if (!d->codec)
+        return;
+    for (int i = 0; i < count; i++) {
+        if (AMediaCodec_releaseOutputBuffer(d->codec, items[i].idx, render) !=
+            AMEDIA_OK) {
+            LOGW("render: releaseOutputBuffer(%zu) failed", items[i].idx);
+        }
+    }
+}
+
+static void *render_thread_func(void *arg)
+{
+    struct decoder *d = (struct decoder *)arg;
+    pthread_setname_np(pthread_self(), "alr-render");
+
+    for (;;) {
+        pthread_mutex_lock(&d->render_lock);
+        while (!d->render_stop && d->render_count == 0)
+            pthread_cond_wait(&d->render_cond, &d->render_lock);
+        if (d->render_stop)
+            break;
+
+        struct render_item item = d->render_q[d->render_head];
+        const int64_t now = (int64_t)mono_us();
+        if ((!d->render_anchor_valid) ||
+            llabs(item.pts_us - d->render_anchor_pts_us) > 2000000) {
+            d->render_anchor_valid = true;
+            d->render_anchor_wall_us = now + RENDER_JITTER_US;
+            d->render_anchor_pts_us = item.pts_us;
+        }
+        int64_t target = d->render_anchor_wall_us +
+                         (item.pts_us - d->render_anchor_pts_us);
+        if (target > now + 200000)
+            target = now + 200000;
+        if (target > now) {
+            struct timespec ts;
+            int64_t wait_us = target - now;
+            if (wait_us > 50000) wait_us = 50000;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            int64_t deadline_us = (int64_t)ts.tv_sec * 1000000 +
+                                  ts.tv_nsec / 1000 + wait_us;
+            ts.tv_sec = deadline_us / 1000000;
+            ts.tv_nsec = (deadline_us % 1000000) * 1000;
+            pthread_cond_timedwait(&d->render_cond, &d->render_lock, &ts);
+            pthread_mutex_unlock(&d->render_lock);
+            continue;
+        }
+
+        d->render_head = (d->render_head + 1) % RENDER_QUEUE_CAP;
+        d->render_count--;
+        pthread_cond_broadcast(&d->render_cond);
+        pthread_mutex_unlock(&d->render_lock);
+
+        if (AMediaCodec_releaseOutputBuffer(d->codec, item.idx, true) !=
+            AMEDIA_OK) {
+            LOGE("render: releaseOutputBuffer(render) failed");
+            pthread_mutex_lock(&d->render_lock);
+            d->render_failed = true;
+            pthread_cond_broadcast(&d->render_cond);
+            pthread_mutex_unlock(&d->render_lock);
+            return NULL;
+        }
+        d->render_frames++;
+    }
+    pthread_mutex_unlock(&d->render_lock);
+    return NULL;
+}
+
+static bool decoder_render_start(struct decoder *d)
+{
+    pthread_mutex_lock(&d->render_lock);
+    d->render_stop = false;
+    d->render_failed = false;
+    d->render_head = 0;
+    d->render_tail = 0;
+    d->render_count = 0;
+    d->render_anchor_valid = false;
+    pthread_mutex_unlock(&d->render_lock);
+    if (pthread_create(&d->render_thread, NULL, render_thread_func, d) != 0) {
+        LOGE("render: failed to create thread");
+        return false;
+    }
+    d->render_thread_started = true;
+    return true;
+}
+
+static void decoder_render_stop(struct decoder *d)
+{
+    if (!d->render_thread_started)
+        return;
+    pthread_mutex_lock(&d->render_lock);
+    d->render_stop = true;
+    pthread_cond_broadcast(&d->render_cond);
+    pthread_mutex_unlock(&d->render_lock);
+    pthread_join(d->render_thread, NULL);
+    d->render_thread_started = false;
+
+    struct render_item leftovers[RENDER_QUEUE_CAP];
+    int count = 0;
+    pthread_mutex_lock(&d->render_lock);
+    while (d->render_count > 0) {
+        leftovers[count++] = d->render_q[d->render_head];
+        d->render_head = (d->render_head + 1) % RENDER_QUEUE_CAP;
+        d->render_count--;
+    }
+    pthread_mutex_unlock(&d->render_lock);
+    render_release_items(d, leftovers, count, false);
+}
+
+static bool decoder_render_enqueue(struct decoder *d, size_t idx, int64_t pts_us)
+{
+    if (!d->render_thread_started)
+        return false;
+    pthread_mutex_lock(&d->render_lock);
+    while (d->render_count == RENDER_QUEUE_CAP && !d->render_stop &&
+           !d->render_failed)
+        pthread_cond_wait(&d->render_cond, &d->render_lock);
+    if (d->render_stop || d->render_failed) {
+        pthread_mutex_unlock(&d->render_lock);
+        return false;
+    }
+    d->render_q[d->render_tail].idx = idx;
+    d->render_q[d->render_tail].pts_us = pts_us;
+    d->render_tail = (d->render_tail + 1) % RENDER_QUEUE_CAP;
+    d->render_count++;
+    pthread_cond_broadcast(&d->render_cond);
+    pthread_mutex_unlock(&d->render_lock);
+    return true;
+}
+
 static void decoder_teardown(struct decoder *d)
 {
+    decoder_render_stop(d);
     if (d->codec) {
         if (d->started)
             AMediaCodec_stop(d->codec);
@@ -1891,8 +2062,15 @@ static bool decoder_configure(struct decoder *d)
     uint64_t csd_hash = hash_bytes(extra, extra_len);
     if (d->codec && d->codec_id == codec_id && d->width == width &&
         d->height == height && d->csd_hash == csd_hash) {
-        /* Same encoder configuration: just flush stale access units. */
+        /* Same encoder configuration: flush stale access units.  Queued output
+         * buffer indices become invalid across flush, so drain/stop the render
+         * thread first and start it again afterwards. */
+        decoder_render_stop(d);
         AMediaCodec_flush(d->codec);
+        if (!decoder_render_start(d)) {
+            free(extra);
+            return false;
+        }
         d->await_key = true;
         d->have_pts = false;
         free(extra);
@@ -1972,6 +2150,12 @@ static bool decoder_configure(struct decoder *d)
         extra = NULL;
     }
 
+    if (!decoder_render_start(d)) {
+        decoder_teardown(d);
+        free(extra);
+        return false;
+    }
+
     set_surface_dataspace(s);
 
     LOGI("decoder configured: %s %dx%d csd=%d hdr=%d extradata=%zu", mime, width,
@@ -1996,9 +2180,11 @@ static int decoder_drain(struct decoder *d, int64_t timeout_us)
             return -1;
         if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)
             LOGI("decoder reported end of stream");
-        if (AMediaCodec_releaseOutputBuffer(d->codec, (size_t)idx, true) !=
-            AMEDIA_OK)
-            return -1;
+        if (!decoder_render_enqueue(d, (size_t)idx, info.presentationTimeUs)) {
+            if (AMediaCodec_releaseOutputBuffer(d->codec, (size_t)idx, false) !=
+                AMEDIA_OK)
+                return -1;
+        }
         timeout_us = 0;
     }
     return 0;
@@ -2874,6 +3060,8 @@ static void *decode_thread_func(void *arg)
     memset(&dec, 0, sizeof(dec));
     dec.s = s;
     dec.await_key = true;
+    pthread_mutex_init(&dec.render_lock, NULL);
+    pthread_cond_init(&dec.render_cond, NULL);
 
     for (;;) {
         struct dec_item *item = NULL;
@@ -2947,6 +3135,8 @@ static void *decode_thread_func(void *arg)
     }
 
     decoder_teardown(&dec);
+    pthread_mutex_destroy(&dec.render_lock);
+    pthread_cond_destroy(&dec.render_cond);
     return NULL;
 }
 

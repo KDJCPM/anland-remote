@@ -94,8 +94,6 @@ usage; any invalid argument exits non-zero with usage on stderr.
 |---|---|---|
 | `ALR_DRM_DEVICE` | autodetect | DRM render node path |
 | `ALR_GBM_FORCE_MAP` | unset | force the `gbm_bo_map` fallback (diagnostics) |
-| `ALR_SKIP_STATIC` | unset | drop unchanged frames; one keepalive frame per 500 ms (experimental) |
-| `ALR_CC` | `cubic` | set to `bbr` to request BBR congestion control (experimental, CUBIC fallback) |
 | `ALR_TOPAPP_CGROUP` | `/sys/fs/cgroup` | cgroup v2 directory whose `cgroup.procs` receives promoted PIDs (may also point directly at a `…/cgroup.procs` file) |
 
 ## Pixel formats and Anland format codes

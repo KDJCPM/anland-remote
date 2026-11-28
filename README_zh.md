@@ -10,7 +10,8 @@ Linux 主机上的 **`anland-re` 桥接器**作为 Anland v3 的 Consumer 接收
   裸 UDP 触控、TCP 设置/前台调度；若 `--sock` 上没有已运行的 display_daemon，
   桥接器会在进程内自行承担 daemon 的 rendezvous 工作，因此单个二进制即可。
 - `android/` — 基于 Anland `legacy` 分支应用模板的远程客户端，保留多点触控、
-  触摸板模式、HUD/键盘绑定、分辨率预设、HDR 和沉浸模式。
+  触摸板模式、HUD/键盘绑定、分辨率预设、HDR 和沉浸模式；新增独立原生渲染线程和
+  小型 PTS 抖动缓冲。
 - `common/` — 两端共享的二进制协议。
 - `docs/` — [架构](docs/ARCHITECTURE.md)、[协议](docs/PROTOCOL.md)、
   [构建](docs/BUILD.md)、[功能映射](docs/FEATURES.md)。

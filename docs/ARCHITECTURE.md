@@ -108,3 +108,9 @@ keeps linking.
   video to a MediaCodec decode thread; a separate thread owns the UDP touch
   socket. JNI callbacks to Java are marshalled through the stored global refs
   and never called after `nativeStop`.
+* **Android rendering**: decoded MediaCodec output buffers are not released
+  inline by the decode thread.  A dedicated `alr-render` thread holds a small
+  PTS-ordered queue, schedules presentation at `first_frame_arrival + 25 ms +
+  (pts - first_pts)`, and releases buffers to the Surface.  Late frames are
+  shown immediately; a PTS discontinuity re-anchors the clock.  This is the
+  jitter buffer / render-pacing stage for network-delivered video.

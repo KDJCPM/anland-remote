@@ -223,9 +223,8 @@ bool Bridge::init() {
         logf("fatal: %s", error.c_str());
         return false;
     }
-    /* Bind the TCP settings/keyboard listener before starting the capture and
-     * encoder threads.  A port conflict is a configuration error, not a reason
-     * to start (and then immediately stop) the whole encoding pipeline. */
+    pipeline_.start(config_default_);
+
     udp_.set_sink([this](InputBatch&& batch) { enqueue_input(std::move(batch)); });
     if (!udp_.start(error)) {
         logf("fatal: %s", error.c_str());
@@ -235,7 +234,6 @@ bool Bridge::init() {
         logf("fatal: %s", error.c_str());
         return false;
     }
-    pipeline_.start(config_default_);
 
     control_thread_ = std::thread(&Bridge::control_main, this);
     output_thread_ = std::thread(&Bridge::output_main, this);
