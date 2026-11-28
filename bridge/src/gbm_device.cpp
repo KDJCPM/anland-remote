@@ -139,22 +139,32 @@ bool GbmDevice::allocate(uint32_t width, uint32_t height, uint32_t drm_format,
             out.clear();
             return false;
         }
+        static const bool force_gbm_map = [] {
+            const char* v = std::getenv("ALR_GBM_FORCE_MAP");
+            return v != nullptr && *v != '\0' && std::strcmp(v, "0") != 0;
+        }();
         /* Prefer mmap()ing the exported dmabuf over gbm_bo_map(): some
          * Mesa-for-Android/KGSL builds crash in dri_flush() when a mapped
          * GBM BO is unmapped during a resolution change.  A direct CPU mapping
          * has identical semantics for our read-only capture and is torn down
          * with plain munmap(). */
         const size_t map_size = static_cast<size_t>(buffer.stride) * height;
-        int dmabuf_fd = gbm_bo_get_fd(bo);
+        int dmabuf_fd = force_gbm_map ? -1 : gbm_bo_get_fd(bo);
         if (dmabuf_fd >= 0) {
             void* mapped = ::mmap(nullptr, map_size, PROT_READ, MAP_SHARED,
                                   dmabuf_fd, 0);
+            const int mmap_errno = errno;
             ::close(dmabuf_fd);
             if (mapped != MAP_FAILED) {
                 buffer.map = mapped;
                 buffer.map_size = map_size;
                 buffer.mmap_backed = true;
+            } else {
+                logf("capture: dmabuf mmap(%zu) failed: %s; using gbm_bo_map fallback",
+                     map_size, std::strerror(mmap_errno));
             }
+        } else if (!force_gbm_map) {
+            logf("capture: gbm_bo_get_fd failed; using gbm_bo_map fallback");
         }
         if (buffer.map == nullptr) {
             uint32_t stride = 0;
@@ -181,10 +191,15 @@ void GbmDevice::release(std::vector<Buffer>& buffers) {
     for (Buffer& buffer : buffers) {
         if (buffer.bo == nullptr) continue;
         if (buffer.map != nullptr) {
-            if (buffer.mmap_backed)
+            if (buffer.mmap_backed) {
                 ::munmap(buffer.map, buffer.map_size);
-            else
-                gbm_bo_unmap(buffer.bo, buffer.map);
+            } else {
+                /* Mesa-for-Android/KGSL 27 can crash inside gbm_bo_unmap()'s
+                 * dri_flush() when the BO was handed to a producer.  The
+                 * mapping is released with the BO below; deliberately do not
+                 * call the broken unmap path. */
+                logf("capture: releasing gbm_bo_map fallback without gbm_bo_unmap");
+            }
             buffer.map = nullptr;
         }
         gbm_bo_destroy(buffer.bo);
