@@ -1,0 +1,46 @@
+# Building
+
+All artifacts are built by GitHub Actions; the workflows are the supported
+build path.
+
+## GitHub Actions
+
+`.github/workflows/build.yml` produces:
+
+* `anland-re-linux-x86_64.tar.gz` — the bridge binary.
+* `anland-remote-android` — debug and release APKs.
+
+`.github/workflows/protocol.yml` compiles and runs the packed-layout tests.
+
+The Android job downloads the prebuilt MsQuic `libmsquic.so` from the
+`VpnHood.Net.Quic.MsQuic.AndroidNative` NuGet package (version pinned in the
+workflow) for `arm64-v8a` and `x86_64`, then runs Gradle 8.11.1 / AGP 8.7.0.
+The bridge job builds MsQuic v2.6.4 from source with the system OpenSSL.
+
+## Bridge (manual, for development only)
+
+Requirements (Ubuntu 24.04):
+
+```
+build-essential cmake ninja-build pkg-config git \
+libssl-dev libdrm-dev libgbm-dev libnuma-dev libnl-route-3-dev libxdp-dev
+```
+
+Runtime:
+
+* a working DRM render node (`/dev/dri/renderD128`, or `ALR_DRM_DEVICE`)
+* `ffmpeg` with `libx264` (SDR) and ideally `libx265` (HDR)
+* the Anland v3 daemon and compositor backend
+* permission to write the top-app cgroup if foreground scheduling is enabled
+
+```sh
+cmake -S bridge -B bridge/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build bridge/build
+bridge/build/anland-re --help
+```
+
+## Android
+
+The APK is built with JDK 17, Android SDK 36 and NDK 29.0.13113456. CI performs
+the MsQuic download and `./gradlew assembleDebug assembleRelease`. There is no
+checked-in binary dependency.

@@ -13,7 +13,6 @@
     <string name="cat_keyboard_subtitle">按鍵綁定、無障礙、虛擬鍵盤與 HUD 控制項</string>
     <string name="cat_touchpad_title">觸控板與滑鼠</string>
     <string name="cat_touchpad_subtitle">觸控板模式、指標擷取與靈敏度</string>
-    <string name="cat_connection_subtitle">socket、root、麥克風、相機與音訊延遲</string>
     <string name="cat_resolution_subtitle">輸出解析度與預設</string>
     <string name="cat_general_title">一般</string>
     <string name="cat_general_subtitle">螢幕方向與設定通知</string>
@@ -121,16 +120,7 @@
     <string name="root_switch">使用 root 連線（輔助程式）</string>
     <string name="root_hint">啟動一個 root 輔助程式（su）連線到 socket，並將連線傳回應用程式。下次連線時生效（請重新開啟應用程式）。</string>
     <string name="topapp_switch">啟用前台調度（root）</string>
-    <string name="topapp_hint">讓 Linux 桌面取得 Android 前台 CPU 優先級。請在下方選擇調度範圍；下次連線時生效。</string>
     <string name="topapp_mode_label">前台調度範圍</string>
-    <string-array name="topapp_mode_options">
-        <item>1 - 目前焦點應用程式</item>
-        <item>2 - 整個桌面工作階段</item>
-    </string-array>
-    <string name="topapp_mode_focused_hint">模式 1：KWin 和目前活動應用程式的 scope 保持在 top-app。該 scope 中現有的程序及其子程序都會包含；焦點切換時還原上一個應用程式。</string>
-    <string name="topapp_mode_whole_hint">模式 2：連線期間將整個 Anland 桌面程序樹放入 top-app。背景應用程式和服務也會提升，耗電較高，但整個工作階段可取得最高調度優先級。</string>
-    <string name="topapp_stops_label">掃描結束程序名稱（選填）</string>
-    <string name="topapp_stops_hint">例如 systemd:init（使用「:」分隔）；留空使用內建列表</string>
     <string name="mic_switch">將麥克風轉發到桌面</string>
     <string name="mic_hint">桌面音訊始終透過本裝置的喇叭播放。啟用此項還會把麥克風反向發送到桌面。下次連線時生效（請重新開啟應用程式）。</string>
     <string name="camera_switch">將相機轉發到桌面</string>
@@ -170,29 +160,7 @@
     <string name="key_home">主畫面</string>
     <string name="key_back">返回</string>
     <!-- Audio latency presets -->
-    <string-array name="latency_labels">
-        <item>自動（引擎預設）</item>
-        <item>超低（約 1 毫秒）</item>
-        <item>低（約 3 毫秒）</item>
-        <item>均衡（約 5 毫秒）</item>
-        <item>安全（約 10 毫秒）</item>
-        <item>寬鬆（約 20 毫秒）</item>
-    </string-array>
     <!-- Resolution presets -->
-    <string-array name="res_preset_labels">
-        <item>預設…</item>
-        <item>自動（0×0，原生）</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
-        <item>480p (854×480)</item>
-        <item>螢幕 × 1.0</item>
-        <item>螢幕 × 0.8</item>
-        <item>螢幕 × 0.75</item>
-        <item>螢幕 × 0.5</item>
-        <item>螢幕 × 0.25</item>
-    </string-array>
     <!-- Keyboard / HUD / immersive additions -->
     <string name="landscape_split_keyboard">橫向時使用分離弧形鍵盤</string>
     <string name="landscape_split_keyboard_hint">螢幕為橫向時，將字母鍵分到左右拇指區域。</string>

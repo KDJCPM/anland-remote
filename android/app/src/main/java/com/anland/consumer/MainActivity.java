@@ -14,9 +14,6 @@ import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
 import android.content.SharedPreferences;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -73,27 +70,14 @@ public class MainActivity extends Activity
     static final String KEY_BOUND_SCANCODE = "bound_scancode";
     static final String KEY_BOUND_CHORD = "bound_chord";
     static final String KEY_BOUND_CHORD_LABEL = "bound_chord_label";
+    // The key is kept for settings compatibility, but the value is now a QUIC
+    // URL for the remote bridge (quic://host:port), not a unix socket path.
     private static final String KEY_SOCKET_PATH = "socket_path";
-    private static final String KEY_USE_ROOT = "use_root";
     static final String KEY_TOPAPP = "topapp_scheduling";
     static final String KEY_TOPAPP_MODE = "topapp_mode";
     static final String KEY_TOPAPP_STOPS = "topapp_stops";
-    private static final String KEY_MIC_ENABLED = "mic_enabled";
-    private static final String KEY_CAMERA_ENABLED = "camera_enabled";
-    // Latency presets in ms; 0 = engine default. Shared with SettingsActivity.
-    static final String KEY_SPEAKER_LATENCY_MS = "speaker_latency_ms";
-    static final String KEY_MIC_LATENCY_MS = "mic_latency_ms";
-    // Audio keep-alive toggle. Shared with SettingsActivity.
-    static final String KEY_AUDIO_KEEPALIVE = "audio_keepalive";
-    private static final int REQ_RECORD_AUDIO = 1001;
-    private static final int REQ_CAMERA = 1002;
-    // Camera service fds/threads are created once and persist across reconnects;
-    // this guards that one-time init (see applyCameraState).
-    private boolean cameraInited = false;
-    private static final String DEFAULT_SOCKET_PATH = "/data/local/tmp/display_daemon.sock";
-    // Multi-instance launch parameters. A secondary window is started with these
-    // Intent extras (see SecondaryActivity / SettingsActivity); the launcher icon
-    // starts MainActivity with none, i.e. the default socket and window name "anland".
+    // Launch parameters. A secondary window may be started with these extras;
+    // EXTRA_SOCKET_PATH carries a bridge URL override.
     static final String EXTRA_SOCKET_PATH = "socket_path";
     static final String EXTRA_WINDOW_NAME = "window_name";
     // This window's own native transport instance (its own consumer_state handle).
@@ -150,23 +134,21 @@ public class MainActivity extends Activity
                 mNative.sendTouchFrame();
         }
     });
-    // Media audio focus for this window (volume keys + playback priority).
-    private AudioManager mAudioManager;
-    private AudioFocusRequest mAudioFocusRequest;
-    // Socket path from the launch Intent; overrides the saved pref when non-null.
+    // Bridge URL from the launch Intent; overrides the saved pref when non-null.
     private String mSocketOverride = null;
     // Title shown in recents / freeform (setTaskDescription); default "anland".
     private String mWindowName = "anland";
-    // Live windows keyed by their resolved socket path, so a launch that targets a
-    // socket already on screen can focus that window instead of opening a duplicate.
+    // Live windows keyed by their resolved bridge URL, so a launch that targets a
+    // URL already on screen can focus that window instead of opening a duplicate.
     // Only touched on the main thread (onCreate / onResume / onDestroy).
     private static final java.util.Map<String, MainActivity> sWindowsBySocket =
             new java.util.HashMap<>();
-    // The socket path this window is currently registered under in sWindowsBySocket.
+    // The bridge URL this window is currently registered under in sWindowsBySocket.
     private String mRegisteredSocket = null;
-    // Set when onCreate found the target socket missing and bounced to Settings
-    // (no pipeline was ever initialized). Makes onPause/onResume no-op-and-exit.
-    private boolean mForceSettings = false;
+    // TCP control client for remote settings/foreground scheduling; created lazily.
+    private RemoteControl mRemoteControl;
+    // Bridge URL this window last handed to the native transport.
+    private String mConfiguredUrl = null;
     private static final String KEY_ACCESSIBILITY_ENABLED = "accessibility_key_intercept";
     // Linux input-event-codes.h: KEY_BACK (the browser-back key).
     // When on, the soft keyboard floats over the display instead of shrinking
@@ -301,12 +283,11 @@ public class MainActivity extends Activity
     private int displayRotation = Surface.ROTATION_0;
 
     static {
-        // Loads the single shared .so backing MainActivity, Native and
-        // CameraServices; the last two only declare their natives.
+        // Loads the single shared .so backing MainActivity and Native.
         System.loadLibrary("anland_consumer");
     }
-    // Forwards the current display refresh rate to the daemon so KWin can repace
-    // its RenderLoop. Re-fires on every onDisplayChanged (e.g. 60/90/120 switch).
+    // Forwards the current display refresh rate to the bridge so the remote
+    // render loop can repace. Re-fires on every onDisplayChanged (e.g. 60/90/120 switch).
     private final DisplayManager.DisplayListener displayListener =
         new DisplayManager.DisplayListener() {
             @Override public void onDisplayAdded(int displayId) {}
@@ -329,22 +310,25 @@ public class MainActivity extends Activity
             displayRotation = d.getRotation();
     }
 
-    // Called from native on_fallback (display lib dropped the connection). Always
-    // enqueue the UI work: this can be called inline from push_input_event while a
-    // JNI sender holds input_lock, and cancelAll sends back through that same lock.
-    // The display transport already has a reconnect path; only close this window
-    // after repeated root probes agree that the producer socket is really gone.
+    // Called from native on_fallback (the remote display transport dropped the
+    // connection). Always enqueue the UI work: this can be called inline from
+    // push_input_event while a JNI sender holds input_lock, and cancelAll sends
+    // back through that same lock. The native QUIC transport owns reconnect and
+    // backoff; the window stays open and only non-fatal state is cleared here.
     public void onFallback(){
-        Log.w(TAG, "display transport fallback");
+        Log.w(TAG, "remote display transport fallback");
         lifecycleHandler.post(() -> {
-            // The producer connection is gone: every consumer var regresses to 0.
-            // The producer resends the current value once it reconnects.
+            // Every consumer var regresses to 0 while disconnected; the bridge
+            // resends the current values once the session is re-established.
             tabletInput.cancelAll(SystemClock.uptimeMillis());
             resetTabletIdentitySession();
             captureMouseForced = false;
             if (mRoot != null)
                 mRoot.post(this::syncPointerCapture);
+            // A bridge restart loses its TCP settings too: push them again.
+            RemoteControl.forgetApplied();
             probeDaemonAsync();
+            syncRemoteBridgeSettings();
         });
     }
 
@@ -354,8 +338,8 @@ public class MainActivity extends Activity
         if (hasFocus) {
             lifecycleHandler.removeCallbacks(delayedFocusStop);
             scheduleAutomaticImmersiveEntry();
-            // Become the accessibility-key target and the focused instance, so real
-            // camera frames route to this window (others get blank frames).
+            // Become the accessibility-key target and the focused instance, so
+            // per-window input/state targets this window.
             sInstance = this;
             if (mNative != null) mNative.setFocused(true);
             // Automatic immersive entry can happen from onResume() before the
@@ -434,59 +418,45 @@ public class MainActivity extends Activity
         });
     }
 
-    // Push the current connection settings (socket path / root mode) to native
-    // before (re)connecting. The root helper is the executable bundled in the
-    // app's native lib dir; the bridge is a unix socket in our cache dir that
-    // the helper, launched via su, uses to hand back the daemon fd.
+    // Push the current bridge URL to the native QUIC transport before
+    // (re)connecting. The legacy local-daemon options no longer exist:
+    // foreground scheduling runs on the bridge host and is configured over the
+    // TCP control channel instead.
     private void applyConnectionConfig() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String sock = resolveSocketPath();
-        boolean useRoot = prefs.getBoolean(KEY_USE_ROOT, true);
-        String helperPath = getApplicationInfo().nativeLibraryDir + "/libfdhelper.so";
-        String bridgePath = getCacheDir().getAbsolutePath() + "/anland_fdbridge.sock";
-        boolean topApp = prefs.getBoolean(KEY_TOPAPP, false);
-        int topAppMode = prefs.getInt(KEY_TOPAPP_MODE, 1);
-        if (topAppMode != 1 && topAppMode != 2)
-            topAppMode = 1;
-        String topAppStops = prefs.getString(KEY_TOPAPP_STOPS, "").trim();
-        String topAppPath = getApplicationInfo().nativeLibraryDir + "/libsettopapp.so";
-        mNative.configure(sock, useRoot, helperPath, bridgePath, topApp, topAppPath,
-                topAppMode, topAppStops, hdrEnabled, supportsHdr10());
+        String url = resolveSocketPath();
+        mConfiguredUrl = url;
+        mNative.configure(url, false, "", "", false, "", 1, "", hdrEnabled,
+                supportsHdr10());
         applyHdrBrightness(prefs);
         int customW = prefs.getInt("custom_width", 0);
         int customH = prefs.getInt("custom_height", 0);
-        customScreenWidth = prefs.getInt("custom_width", 0);
-        customScreenHeight = prefs.getInt("custom_height", 0);
+        customScreenWidth = customW;
+        customScreenHeight = customH;
         mNative.setCustomResolution(customW, customH);
     }
 
-    // The daemon socket this window targets: the launch-Intent override if any,
-    // else the saved pref, else the built-in default. Never null/blank. This is
-    // both the native connection target and this window's dedup key.
+    // The remote bridge URL this window targets: the launch-Intent override if
+    // any, else the saved pref, else the built-in default. Never null/blank.
+    // This is both the native (QUIC) connection target and the dedup key.
     private String resolveSocketPath() {
-        String sock = mSocketOverride;
-        if (sock == null || sock.trim().isEmpty())
-            sock = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .getString(KEY_SOCKET_PATH, DEFAULT_SOCKET_PATH);
-        if (sock == null || sock.trim().isEmpty())
-            sock = DEFAULT_SOCKET_PATH;
-        return sock.trim();
+        String url = mSocketOverride;
+        if (url == null || url.trim().isEmpty())
+            url = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getString(KEY_SOCKET_PATH, RemoteControl.DEFAULT_URL);
+        if (url == null || url.trim().isEmpty())
+            url = RemoteControl.DEFAULT_URL;
+        return url.trim();
     }
 
-    // Start (or restart) this window's native pipeline, but only if the daemon
-    // socket is still a live socket. The daemon can go down after launch, so
-    // re-check on every (re)connect; if it is gone, report it and exit the window.
+    // Start (or restart) this window's native pipeline. The remote QUIC
+    // transport owns remote failure detection and reconnects with backoff, so
+    // there is no local socket to check and no reason to close the window here.
     private void startNative(android.view.Surface surface) {
         if (displayFailed)
             return;
         if (hdrEnabled && !supportsHdr10()) {
             onDisplayError(1);
-            return;
-        }
-        if (!isSocketFile(resolveSocketPath())) {
-            android.widget.Toast.makeText(this, "Deamon Down",
-                    android.widget.Toast.LENGTH_SHORT).show();
-            finish();
             return;
         }
         if (viewWidth > 0 && viewHeight > 0)
@@ -542,7 +512,6 @@ public class MainActivity extends Activity
 
         updateDisplayRotation();
         ensurePointerPosition();
-        applyCameraState();
         tabletInput.cancelAll(SystemClock.uptimeMillis());
         releaseScreenTouches();
         mNative.stop();
@@ -552,9 +521,6 @@ public class MainActivity extends Activity
         applyConnectionConfig();
         startNative(surface);
         pushRefreshRate();
-        applyMicState();
-        applyAudioLatency();
-        applyAudioKeepalive();
     }
 
     private void syncScreenSizeToSurface() {
@@ -572,80 +538,9 @@ public class MainActivity extends Activity
         scheduleReconnect(surfaceView.getHolder());
     }
 
-    // True only when `path` exists and is a unix-domain socket. In root mode the
-    // daemon socket usually lives in a root-only location (e.g. /data/local/tmp),
-    // which this untrusted_app process cannot stat() directly -- a direct stat
-    // would EACCES and wrongly report "no socket". So when root mode is on we run
-    // the bundled helper as root (`su -c "<helper> <path> test"`) and read its
-    // exit code instead; otherwise we stat() locally.
-    private boolean isSocketFile(String path) {
-        boolean useRoot = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getBoolean(KEY_USE_ROOT, true);
-        return useRoot ? isSocketFileRoot(path) : isSocketFileLocal(path);
-    }
-
-    // stat(2) both resolves existence and reports the file type, so a stale
-    // regular file / dir (or an unreadable / missing path -> ErrnoException)
-    // counts as "no socket".
-    private static boolean isSocketFileLocal(String path) {
-        try {
-            android.system.StructStat st = android.system.Os.stat(path);
-            return android.system.OsConstants.S_ISSOCK(st.st_mode);
-        } catch (android.system.ErrnoException e) {
-            return false;
-        }
-    }
-
-    /** How long a rooted socket probe may take before it is abandoned. */
-    private static final long SU_PROBE_TIMEOUT_MS = 3000L;
-
-    // Probe the socket from root context via the bundled helper's "test" mode.
-    // Exit 0 means the path exists and is a unix socket; a clean non-zero exit
-    // means it is gone.
-    //
-    // A probe that cannot answer -- su slow, refused, or waiting on a permission
-    // prompt -- is *not* the same as a socket that is gone, which is why this
-    // answers in three states rather than two. Treating "could not tell" as
-    // "gone" closes a window that was working perfectly.
-    private Boolean probeSocketRoot(String path) {
-        String helperPath = getApplicationInfo().nativeLibraryDir + "/libfdhelper.so";
-        Process p = null;
-        try {
-            // `path` is not ours: it comes from the saved preference, which is
-            // editable, or from the launch Intent, which any app can send to
-            // this exported activity. Quoted, or a path containing a shell
-            // metacharacter is a command run as root.
-            p = new ProcessBuilder("su", "-c",
-                    SuCommand.shellQuote(helperPath) + " " + SuCommand.shellQuote(path)
-                            + " test")
-                    .redirectErrorStream(true)
-                    .start();
-            // Bounded on purpose. Unbounded, a wedged su pins whichever thread
-            // called this for as long as it likes.
-            if (!p.waitFor(SU_PROBE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS))
-                return null;
-            return p.exitValue() == 0;
-        } catch (Exception e) {
-            Log.w(TAG, "root socket probe failed: " + e);
-            return null;
-        } finally {
-            if (p != null) p.destroy();
-        }
-    }
-
-    /** Whether the path is a socket, with "could not tell" folded into "no". */
-    private boolean isSocketFileRoot(String path) {
-        return Boolean.TRUE.equals(probeSocketRoot(path));
-    }
-
-    /** Guards against probes piling up while focus flips back and forth. */
-    private volatile boolean socketProbeInFlight;
     private final Handler lifecycleHandler = new Handler(Looper.getMainLooper());
     private static final long FOCUS_STOP_DELAY_MS = 750L;
     private static final long SURFACE_STOP_DELAY_MS = 750L;
-    private static final long SOCKET_PROBE_RETRY_MS = 400L;
-    private static final int SOCKET_PROBE_FAILURES_TO_CLOSE = 3;
-    private int socketProbeFailures;
     private final AutomaticImmersiveEntry automaticImmersive = new AutomaticImmersiveEntry();
     private final Runnable automaticImmersiveEntry = this::tryAutomaticImmersiveEntry;
 
@@ -695,53 +590,18 @@ public class MainActivity extends Activity
     };
 
     /**
-     * Checks the daemon socket without blocking the UI thread. A single failed
-     * root probe is not proof that the daemon is gone: su/SELinux and socket
-     * namespace visibility can fail transiently during a display reconnect.
+     * Cheap local URL sanity check. The native QUIC transport owns remote
+     * failure detection and reconnect/backoff, so this never probes the network
+     * and never runs {@code su} or a helper binary.
      */
     private void probeDaemonAsync() {
-        if (socketProbeInFlight)
-            return;
-        socketProbeInFlight = true;
-        final String path = resolveSocketPath();
-        final boolean useRoot = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getBoolean(KEY_USE_ROOT, true);
-        Thread worker = new Thread(() -> {
-            final Boolean present = useRoot ? probeSocketRoot(path)
-                    : Boolean.valueOf(isSocketFileLocal(path));
-            runOnUiThread(() -> {
-                socketProbeInFlight = false;
-                if (isFinishing() || isDestroyed())
-                    return;
-                if (present == null) {
-                    Log.w(TAG, "daemon socket probe inconclusive");
-                    lifecycleHandler.postDelayed(MainActivity.this::probeDaemonAsync,
-                            SOCKET_PROBE_RETRY_MS);
-                    return;
-                }
-                if (present) {
-                    socketProbeFailures = 0;
-                    return;
-                }
-                socketProbeFailures++;
-                Log.w(TAG, "daemon socket probe says missing (" + socketProbeFailures
-                        + "/" + SOCKET_PROBE_FAILURES_TO_CLOSE + ")");
-                if (socketProbeFailures < SOCKET_PROBE_FAILURES_TO_CLOSE) {
-                    lifecycleHandler.postDelayed(MainActivity.this::probeDaemonAsync,
-                            SOCKET_PROBE_RETRY_MS);
-                    return;
-                }
-                android.widget.Toast.makeText(this, "Deamon Down",
-                        android.widget.Toast.LENGTH_SHORT).show();
-                finish();
-            });
-        }, "anland-socket-probe");
-        worker.setDaemon(true);
-        worker.start();
+        String url = resolveSocketPath();
+        if (!RemoteControl.isValidUrl(url))
+            Log.w(TAG, "bridge URL is not usable: " + url);
     }
 
-    // (Re)register this window under its current socket in sWindowsBySocket. A
-    // window with no Intent override resolves its socket from the saved pref, which
+    // (Re)register this window under its current bridge URL in sWindowsBySocket.
+    // A window with no Intent override resolves its URL from the saved pref, which
     // the user can change in Settings, so re-key whenever it may have moved.
     private void registerWindow() {
         String sock = resolveSocketPath();
@@ -761,12 +621,11 @@ public class MainActivity extends Activity
                 : getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                         .getBoolean(KEY_EXPERIMENTAL_HDR, false);
 
-        setupMediaAudio();
         applyOrientation();
 
-        // Apply the launch parameters: socket path (overrides the saved pref) and
+        // Apply the launch parameters: bridge URL (overrides the saved pref) and
         // window name (task title). Read them before anything else so the dedup
-        // check below sees this window's target socket.
+        // check below sees this window's target URL.
         Intent launch = getIntent();
         if (launch != null) {
             String sock = launch.getStringExtra(EXTRA_SOCKET_PATH);
@@ -778,7 +637,7 @@ public class MainActivity extends Activity
         }
 
         // Skip opening a duplicate: if another live window already targets this
-        // socket, bring it to the front and drop this (freshly spawned) task.
+        // bridge URL, bring it to the front and drop this (freshly spawned) task.
         MainActivity existing = sWindowsBySocket.get(resolveSocketPath());
         if (existing != null && existing != this && !existing.isFinishing()) {
             ActivityManager am = getSystemService(ActivityManager.class);
@@ -787,22 +646,9 @@ public class MainActivity extends Activity
             return;
         }
 
-        // The target must exist AND be a unix-domain socket before we bring up any
-        // pipeline. If it is not: a parameter launch has nowhere to fall back to
-        // (toast and quit); a plain launcher start bounces to Settings so the user
-        // can fix the path.
-        if (!isSocketFile(resolveSocketPath())) {
-            if (mSocketOverride != null) {
-                android.widget.Toast.makeText(this, "Socket Not Found",
-                        android.widget.Toast.LENGTH_SHORT).show();
-                finishAndRemoveTask();
-                return;
-            }
-            mForceSettings = true;
-            startActivity(new Intent(this, SettingsActivity.class));
-            return;
-        }
-
+        // No local socket to check any more: the remote QUIC transport connects
+        // (and reconnects) on its own. An unusable URL is reported by the native
+        // transport, so the window is still created and Settings stays reachable.
         sInstance = this;
 
         // Each window owns its own native pipeline.
@@ -1888,59 +1734,24 @@ public class MainActivity extends Activity
                 dx * scaleX, dy * scaleY);
     }
 
-    /*
-     * Bind hardware/system volume and media audio focus to the MUSIC stream while
-     * this window is focused. Without focus, short Linux UI sounds (volume ticks,
-     * key clicks) can be throttled or silenced by the audio policy; with
-     * STREAM_MUSIC + USAGE_MEDIA the volume keys adjust the media stream and the
-     * AAudio output keeps priority alongside music/video playback.
-     */
-    private void setupMediaAudio() {
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        mAudioManager = getSystemService(AudioManager.class);
-        if (mAudioManager == null)
-            return;
-
-        AudioAttributes attrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build();
-        mAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setWillPauseWhenDucked(false)
-                .setOnAudioFocusChangeListener(change ->
-                        Log.i(TAG, "audio focus change: " + change))
-                .build();
-    }
-
-    private void requestMediaAudioFocus() {
-        if (mAudioManager == null || mAudioFocusRequest == null)
-            return;
-        int result = mAudioManager.requestAudioFocus(mAudioFocusRequest);
-        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-            Log.w(TAG, "media audio focus not granted: " + result);
-    }
-
-    private void abandonMediaAudioFocus() {
-        if (mAudioManager != null && mAudioFocusRequest != null)
-            mAudioManager.abandonAudioFocusRequest(mAudioFocusRequest);
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
         mResumed = true;
+        // HDR is a per-window choice pushed to the bridge over TCP, so pick up a
+        // toggle made in Settings and restart the pipeline with it on return.
+        // Main is stopped while Settings is open, so no frame is lost.
+        boolean hdrSelectionChanged;
+        {
+            boolean prefHdr = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getBoolean(KEY_EXPERIMENTAL_HDR, false);
+            hdrSelectionChanged = prefHdr != hdrEnabled;
+            hdrEnabled = prefHdr;
+        }
         // Cached while the screen is up: the immersive routing must never read
         // shared preferences from an evdev frame.
         immersiveHudTouch = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getBoolean(ImmersiveMode.KEY_HUD_TOUCH, ImmersiveMode.DEFAULT_HUD_TOUCH);
-
-        // Bounced to Settings from onCreate (socket missing): nothing was set up, so
-        // just exit this window instead of running the connect logic.
-        if (mForceSettings) {
-            finish();
-            return;
-        }
 
         tabletInputManager = getSystemService(InputManager.class);
         if (tabletInputManager != null && !tabletDeviceListenerRegistered) {
@@ -1949,8 +1760,6 @@ public class MainActivity extends Activity
         }
 
         applyOrientation();
-
-        requestMediaAudioFocus();
 
         // Show settings notification while in foreground, unless disabled in Settings.
         if (getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -1977,6 +1786,16 @@ public class MainActivity extends Activity
         // backdrop and re-run the layout so the surface margin tracks the new mode.
         mKeyboardFloating = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getBoolean(KEY_KEYBOARD_FLOATING, false);
+        // Pick up a resolution changed in Settings: the aspect-ratio letterboxing
+        // and the native custom-resolution hint both derive from these.
+        customScreenWidth = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getInt("custom_width", 0);
+        customScreenHeight = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getInt("custom_height", 0);
+        // A resolution chosen in Settings updates the native hint on return; the
+        // bridge side is updated over TCP by syncRemoteBridgeSettings() below.
+        if (mNative != null)
+            mNative.setCustomResolution(customScreenWidth, customScreenHeight);
         refreshHudOverlay();
         if (virtualKeyboardView != null) {
             virtualKeyboardView.refreshKeyboardPreferences();
@@ -1992,11 +1811,6 @@ public class MainActivity extends Activity
         updateDisplayRotation();
         if (hdrEnabled && !supportsHdr10())
             onDisplayError(1);
-        // Bring the camera service up (or confirm it disabled) BEFORE nativeStart, so
-        // the render thread's do_connect() sees a settled camera_service_is_ready()
-        // and registers SERVICE_TYPE_CAMERA on the very first connect rather than a
-        // later reconnect. Idempotent, so safe to call on every resume.
-        applyCameraState();
         if (surfaceReady) {
             int width = surfaceView.getWidth();
             int height = surfaceView.getHeight();
@@ -2005,14 +1819,12 @@ public class MainActivity extends Activity
                 viewHeight = height;
                 mNative.setScreenSize(width, height);
             }
-            if (connectedW != viewWidth || connectedH != viewHeight) {
+            if (hdrSelectionChanged || connectedW != viewWidth || connectedH != viewHeight) {
                 cancelPendingReconnect();
+                lastReconnectTimeMs = 0;
                 reconnectNow(surfaceView.getHolder().getSurface());
             }
             pushRefreshRate();
-            applyMicState();
-            applyAudioLatency();
-            applyAudioKeepalive();
         }
 
         // ===== 重新读取触摸板设置 =====
@@ -2035,8 +1847,19 @@ public class MainActivity extends Activity
             armAutomaticImmersiveEntry();
         }
 
-        // The socket pref may have been edited in Settings; keep our dedup key current.
+        // The bridge URL pref may have been edited in Settings; keep our dedup key
+        // current and push the current remote-side settings (resolution, HDR,
+        // foreground scheduling) to the bridge over TCP.
         registerWindow();
+        syncRemoteBridgeSettings();
+        // A URL edited in Settings must restart the native transport; the QUIC
+        // connection cannot move to another bridge by itself.
+        String currentUrl = resolveSocketPath();
+        if (surfaceReady && mConfiguredUrl != null && !mConfiguredUrl.equals(currentUrl)) {
+            cancelPendingReconnect();
+            lastReconnectTimeMs = 0;
+            reconnectNow(surfaceView.getHolder().getSurface());
+        }
     }
 
     @Override
@@ -2059,9 +1882,6 @@ public class MainActivity extends Activity
         }
         lifecycleHandler.removeCallbacks(delayedFocusStop);
         lifecycleHandler.removeCallbacks(delayedSurfaceStop);
-        // Socket-missing bounce: no pipeline exists, so skip teardown (mNative is
-        // null) and don't let the jump to Settings trigger any of it.
-        if (mForceSettings) return;
         // A session must never outlive the foreground: leaving the input devices
         // grabbed for a window the user has left is how a tablet gets bricked.
         if (immersive != null) immersive.stop();
@@ -2078,7 +1898,6 @@ public class MainActivity extends Activity
     @Override
     protected void onStop() {
         super.onStop();
-        if (mForceSettings) return;
         // IMEs can pause the activity while remaining visible. Keep the display
         // pipeline alive until the whole window leaves the screen.
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -2087,7 +1906,6 @@ public class MainActivity extends Activity
         if (dm != null)
             dm.unregisterDisplayListener(displayListener);
         stopNativePipeline();
-        abandonMediaAudioFocus();
     }
 
     @Override
@@ -2101,7 +1919,6 @@ public class MainActivity extends Activity
         mResumed = false;
         automaticImmersive.cancel();
         lifecycleHandler.removeCallbacks(automaticImmersiveEntry);
-        abandonMediaAudioFocus();
         tabletInput.cancelAll(SystemClock.uptimeMillis());
         if (tabletInputManager != null && tabletDeviceListenerRegistered) {
             tabletInputManager.unregisterInputDeviceListener(tabletDeviceListener);
@@ -2121,93 +1938,71 @@ public class MainActivity extends Activity
         }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(NOTIFICATION_ID);
-        // Release only THIS window's native pipeline (its consumer_state, audio bridge
-        // and camera client). The camera service itself is a process-global shared by
-        // every window, so it is intentionally not torn down here -- destroying it
-        // would cut the camera for the other open windows.
+        // Release only THIS window's native pipeline (its consumer_state and
+        // remote transport). Nothing is process-global in this revision.
         if (mNative != null) {
             mNative.destroy();
             mNative = null;
         }
-        cameraInited = false;
+        if (mRemoteControl != null) {
+            mRemoteControl.shutdown();
+            mRemoteControl = null;
+        }
         super.onDestroy();
     }
 
     /*
-     * Bring the camera service up only when the user enabled it AND CAMERA is
-     * granted. The native fds/threads are created once and persist across transport
-     * restarts, so this is idempotent (guarded by cameraInited). When the toggle is
-     * off we never init, so do_connect() never registers SERVICE_TYPE_CAMERA and the
-     * producer never sees it. Request the permission if enabled but not yet granted;
-     * onRequestPermissionsResult finishes the init.
+     * TCP control client for the bridge's private settings protocol (see
+     * docs/PROTOCOL.md section 6). Remote failure detection stays in the QUIC
+     * transport; these requests are best-effort and only logged on error.
      */
-    private void applyCameraState() {
-        boolean want = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getBoolean(KEY_CAMERA_ENABLED, false);
-        if (!want || cameraInited)
-            return;
-        if (checkSelfPermission(Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) {
-            CameraServices.nativeInitCameraService(this);
-            cameraInited = true;
-        } else {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+    private RemoteControl remoteControl() {
+        String url = resolveSocketPath();
+        if (mRemoteControl != null && !url.equals(mRemoteControl.url())) {
+            mRemoteControl.shutdown();
+            mRemoteControl = null;
+            // Different bridge: everything has to be pushed to it again.
+            RemoteControl.forgetApplied();
         }
+        if (mRemoteControl == null)
+            mRemoteControl = new RemoteControl(url);
+        return mRemoteControl;
     }
 
-    /*
-     * Forward the mic only when the user enabled it AND RECORD_AUDIO is granted.
-     * If enabled but not yet granted, request it; onRequestPermissionsResult applies
-     * the result. Safe to call after every nativeStart (re)connect.
+    /**
+     * Push the settings that live on the bridge host: encoded resolution, HDR
+     * and the foreground-scheduling policy. Called on app start / every resume
+     * (and again after a transport fallback, which may mean a bridge restart).
+     * Per-process deduplication keeps a plain resume from restarting the remote
+     * encoder for an unchanged value.
      */
-    /* Push the speaker/mic latency presets to native (which forwards them to the
-     * producer's PipeWire nodes). Safe to call after every (re)connect and whenever
-     * the user changes a preset. */
-    private void applyAudioLatency() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int speakerMs = prefs.getInt(KEY_SPEAKER_LATENCY_MS, 0);
-        int micMs = prefs.getInt(KEY_MIC_LATENCY_MS, 0);
-        mNative.setAudioLatency(speakerMs, micMs);
-    }
-
-    private void applyAudioKeepalive() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        mNative.setAudioKeepalive(prefs.getBoolean(KEY_AUDIO_KEEPALIVE, false));
-    }
-
-    private void applyMicState() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        boolean want = prefs.getBoolean(KEY_MIC_ENABLED, false);
-        if (!want) {
-            mNative.setMicEnabled(false);
+    private void syncRemoteBridgeSettings() {
+        if (mNative == null)
             return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
-            mNative.setMicEnabled(true);
-        } else {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
-                               REQ_RECORD_AUDIO);
-        }
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        RemoteControl remote = remoteControl();
+        int w = prefs.getInt("custom_width", 0);
+        int h = prefs.getInt("custom_height", 0);
+        remote.setIfChanged("resolution", RemoteControl.resolutionSpec(w, h), result -> {
+            if (!result.ok) Log.w(TAG, "remote resolution: " + result.describe());
+        });
+        remote.setIfChanged("hdr", hdrEnabled ? "1" : "0", result -> {
+            if (!result.ok) Log.w(TAG, "remote hdr: " + result.describe());
+        });
+        boolean topApp = prefs.getBoolean(KEY_TOPAPP, false);
+        int mode = prefs.getInt(KEY_TOPAPP_MODE, 1);
+        String stops = prefs.getString(KEY_TOPAPP_STOPS, "").trim();
+        remote.setForegroundIfChanged(RemoteControl.foregroundMode(topApp, mode), stops,
+                result -> {
+                    if (!result.ok) Log.w(TAG, "remote foreground: " + result.describe());
+                });
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_RECORD_AUDIO) {
-            boolean granted = grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            mNative.setMicEnabled(granted);
-        } else if (requestCode == REQ_CAMERA) {
-            boolean granted = grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted && !cameraInited && getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .getBoolean(KEY_CAMERA_ENABLED, false)) {
-                CameraServices.nativeInitCameraService(this);
-                cameraInited = true;
-            }
-        } else if (requestCode == 1003) {
+        if (requestCode == 1003) {
             if (getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                     .getBoolean(KEY_NOTIFICATION_ENABLED, true)) {
                 showSettingsNotification();

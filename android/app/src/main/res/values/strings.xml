@@ -15,7 +15,7 @@
     <string name="cat_keyboard_subtitle">Key binding, accessibility, virtual keyboard &amp; HUD controls</string>
     <string name="cat_touchpad_title">Touchpad &amp; Mouse</string>
     <string name="cat_touchpad_subtitle">Touchpad mode, pointer capture &amp; sensitivity</string>
-    <string name="cat_connection_subtitle">Socket, root, mic, camera &amp; audio latency</string>
+    <string name="cat_connection_subtitle">Bridge URL, TCP control &amp; remote foreground scheduling</string>
     <string name="cat_resolution_subtitle">Output resolution &amp; presets</string>
     <string name="cat_general_title">General</string>
     <string name="cat_general_subtitle">Screen orientation &amp; settings notification</string>
@@ -225,7 +225,30 @@
     <string name="disable_multi_finger_switch">Disable pinch and multi-finger gestures</string>
     <string name="disable_multi_finger_hint">ON: two-finger pinch/zoom and three-or-more-finger gestures are swallowed and never reach the desktop; two-finger scrolling and two-finger right-click still work. OFF: pinch and multi-finger gestures are forwarded to the desktop as touch.</string>
 
-    <!-- Connection -->
+    <!-- Connection / remote bridge -->
+    <string name="section_bridge">Remote bridge</string>
+    <string name="bridge_url_label">Bridge URL (QUIC)</string>
+    <string name="bridge_url_hint">quic://host:8080 — the app connects its QUIC video/control transport to this URL. TCP settings/foreground scheduling use the same port number; the touch UDP port is chosen by the bridge. Use the LAN address of the machine running anland-re.</string>
+    <string name="bridge_info_format">URL: %1$s\nTCP control port: %2$s\nTouch UDP port: %3$s</string>
+    <string name="test_connection">Test connection</string>
+    <string name="remote_unknown">unknown</string>
+    <string name="remote_testing">Contacting the bridge…</string>
+    <string name="remote_pending">Contacting the bridge…</string>
+    <string name="remote_ok">Bridge: %1$s</string>
+    <string name="remote_status">Bridge: %1$s</string>
+    <string name="remote_error">Bridge error: %1$s</string>
+    <string name="remote_invalid_url">Invalid bridge URL: %1$s</string>
+    <string name="remote_unchanged">Already applied on the bridge</string>
+    <string name="remote_applied">Settings sent to the bridge</string>
+    <string name="request_keyframe">Request keyframe</string>
+    <string name="apply_foreground">Apply foreground to bridge</string>
+    <string name="apply_bridge">Apply to bridge</string>
+
+    <!-- Remote foreground scheduling -->
+    <string name="section_foreground">Foreground scheduling (on the bridge host)</string>
+    <string name="foreground_switch">Enable foreground scheduling on the bridge host</string>
+    <string name="foreground_hint">The bridge moves the focused desktop application (or the whole session) into the host\'s top-app cgroup. The policy is sent to the bridge over TCP; nothing runs locally with root. Changes take effect immediately.</string>
+    <string name="foreground_mode_label">Scheduling scope</string>
     <string name="socket_path_label">Daemon socket path</string>
     <string name="second_window_label">Open a second window (own daemon &amp; title)</string>
     <string name="second_window_name_hint">Window name (e.g. work)</string>
@@ -233,16 +256,18 @@
     <string name="root_switch">Connect with root (helper)</string>
     <string name="root_hint">Launches a root helper (su) that connects to the socket and passes the connection back to the app. Takes effect on next connect (reopen the app).</string>
     <string name="topapp_switch">Enable foreground scheduling (root)</string>
-    <string name="topapp_hint">Gives the Linux desktop Android foreground CPU priority. Select the scheduling scope below; changes take effect on next connect.</string>
+    <string name="topapp_hint">The policy is sent to the bridge over TCP as soon as you change it. The bridge host moves the focused application or the whole desktop session into its top-app cgroup.</string>
     <string name="topapp_mode_label">Foreground scheduling scope</string>
+    <!-- Index 0 = off; the switch on the connection page also disables it. -->
     <string-array name="topapp_mode_options">
-        <item>1 - Focused application</item>
-        <item>2 - Whole desktop session</item>
+        <item>Off</item>
+        <item>Focused application</item>
+        <item>Whole desktop session</item>
     </string-array>
-    <string name="topapp_mode_focused_hint">Mode 1: Keeps KWin and the active application scope in top-app. Existing processes in that scope and child processes are included; the previous application is restored when focus changes.</string>
-    <string name="topapp_mode_whole_hint">Mode 2: Moves the whole Anland desktop process tree into top-app until disconnect. Background applications and services are also boosted, using more power but giving the session maximum priority.</string>
+    <string name="topapp_mode_focused_hint">Focused application: keeps the compositor and the active application scope in the bridge host\'s top-app cgroup, and restores the previous application when focus changes.</string>
+    <string name="topapp_mode_whole_hint">Whole session: moves the entire desktop process tree into top-app until disconnect. Background applications and services are boosted too, using more power but giving the session maximum priority.</string>
     <string name="topapp_stops_label">Scan stop process names (optional)</string>
-    <string name="topapp_stops_hint">e.g. systemd:init (":"-separated); empty uses built-in defaults</string>
+    <string name="topapp_stops_hint">Comma-separated process names (e.g. systemd,init); empty uses the bridge\'s built-in defaults</string>
     <string name="mic_switch">Forward microphone to desktop</string>
     <string name="mic_hint">Desktop audio always plays through this device\'s speaker. Enabling this also sends the mic the other way. Takes effect on next connect (reopen the app).</string>
     <string name="camera_switch">Forward camera to desktop</string>
@@ -257,7 +282,8 @@
     <!-- Resolution -->
     <string name="width_hint">Width (e.g. 1920)</string>
     <string name="height_hint">Height (e.g. 1080)</string>
-    <string name="resolution_hint">Pick a preset or enter values manually. Leave 0 for native resolution. \"Screen ×\" scales this device\'s panel (landscape). Takes effect on next connect.</string>
+    <string name="resolution_hint">Pick a preset or choose Custom and enter a size. Auto follows the device panel; \"×\" presets scale this device\'s panel (landscape). 0×0 means automatic. The encoded resolution is sent to the remote bridge.</string>
+    <string name="resolution_restart_note">Changing the resolution restarts the bridge-side encoder (and may restart its display connection); the video briefly freezes.</string>
     <string name="auto_stretch_switch">Auto-stretch display</string>
     <string name="auto_stretch_hint">When ON, the display fills the screen (stretched if needed). When OFF, the display maintains the custom resolution aspect ratio with black bars (letterboxing). Input coordinates are automatically mapped.</string>
 
@@ -298,20 +324,19 @@
         <item>Relaxed (~20 ms)</item>
     </string-array>
 
-    <!-- Resolution presets -->
+    <!-- Resolution presets. Index order must match SettingsActivity.resolvePreset. -->
     <string-array name="res_preset_labels">
-        <item>Preset…</item>
-        <item>Auto (0×0, native)</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
+        <item>Auto (follow device)</item>
+        <item>0.25×</item>
+        <item>0.5×</item>
+        <item>0.75×</item>
+        <item>1.0×</item>
         <item>480p (854×480)</item>
-        <item>Screen × 1.0</item>
-        <item>Screen × 0.8</item>
-        <item>Screen × 0.75</item>
-        <item>Screen × 0.5</item>
-        <item>Screen × 0.25</item>
+        <item>720p (1280×720)</item>
+        <item>1080p (1920×1080)</item>
+        <item>2K (2560×1440)</item>
+        <item>4K (3840×2160)</item>
+        <item>Custom</item>
     </string-array>
     <string name="pad_tap">External touchpad: synthetic clicks</string>
     <string name="pad_tip">Controls single- and two-finger taps plus long-press drag on captured and immersive external touchpads. Physical buttons still work when disabled. The on-screen touchpad is unchanged.</string>
@@ -425,4 +450,10 @@
     <string name="hdr_content_gain_hint">Adjust native HDR content from 0.5× to 2.0× (default 1.0×). SDR desktop brightness stays unchanged. Changes are saved and applied immediately with updated backends. Highlights remain limited by the output peak; menus or subtitles drawn inside an HDR surface also change.</string>
     <string name="hdr_content_gain_value">%1$.2f×</string>
     <string name="hdr_content_gain_reset">Restore 1.0×</string>
+
+    <!-- Remote HDR test pattern -->
+    <string name="hdr_test_title">Bridge HDR test pattern</string>
+    <string name="hdr_test_pattern">HDR test pattern</string>
+    <string name="sdr_test_pattern">SDR test pattern</string>
+    <string name="hdr_test_hint">Asks the bridge to switch its video source to its built-in HDR or SDR test pattern. Use it to verify the remote 10-bit/HDR path; the bridge reports an error if HDR is unsupported.</string>
 </resources>

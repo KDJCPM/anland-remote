@@ -13,7 +13,6 @@
     <string name="cat_keyboard_subtitle">Mapeamento de teclas, acessibilidade, teclado virtual e controles HUD</string>
     <string name="cat_touchpad_title">Touchpad e Mouse</string>
     <string name="cat_touchpad_subtitle">Modo touchpad, captura de ponteiro e sensibilidade</string>
-    <string name="cat_connection_subtitle">Socket, root, mic, câmera e latência do áudio</string>
     <string name="cat_resolution_subtitle">Resolução de saída e presets</string>
     <string name="cat_general_title">Geral</string>
     <string name="cat_general_subtitle">Orientação da tela e notificação das configurações</string>
@@ -133,16 +132,7 @@
     <string name="root_switch">Conectar como root (auxiliar)</string>
     <string name="root_hint">Executa um helper root (su) que conecta no socket e passa a conexão de volta para o app. Faz efeito na próxima sessão (Reabra o app).</string>
     <string name="topapp_switch">Ativar escalonamento em primeiro plano (root)</string>
-    <string name="topapp_hint">Dá ao desktop Linux prioridade de CPU de primeiro plano do Android. Selecione o escopo de escalonamento abaixo; as mudanças têm efeito na próxima conexão.</string>
     <string name="topapp_mode_label">Escopo do escalonamento em primeiro plano</string>
-    <string-array name="topapp_mode_options">
-        <item>1 - Aplicativo em foco</item>
-        <item>2 - Sessão completa do desktop</item>
-    </string-array>
-    <string name="topapp_mode_focused_hint">Modo 1: Mantém o KWin e o escopo do aplicativo ativo em top-app. Processos existentes nesse escopo e processos filhos são incluídos; o aplicativo anterior é restaurado quando o foco muda.</string>
-    <string name="topapp_mode_whole_hint">Modo 2: Move toda a árvore de processos do desktop do Anland para top-app até a desconexão. Aplicativos e serviços em segundo plano também são priorizados, usando mais energia mas dando à sessão prioridade máxima.</string>
-    <string name="topapp_stops_label">Nomes de processos para parar a varredura (opcional)</string>
-    <string name="topapp_stops_hint">ex: systemd:init (separado por \":\"); vazio usa os padrões embutidos</string>
     <string name="mic_switch">Encaminha o microfone para o desktop</string>
     <string name="mic_hint">O áudio do desktop sempre toca no alto-falante deste dispositivo. Ativar isso também envia o microfone na direção contrária. Tem efeito na próxima conexão (reabra o app).</string>
     <string name="camera_switch">Encaminha a câmera para o desktop</string>
@@ -184,29 +174,7 @@
     <string name="key_home">Home</string>
     <string name="key_back">Voltar</string>
     <!-- Audio latency presets -->
-    <string-array name="latency_labels">
-        <item>Auto (padrão do motor)</item>
-        <item>Ultra Baixo (~1 ms)</item>
-        <item>Baixo (~3 ms)</item>
-        <item>Equilibrado (~5 ms)</item>
-        <item>Seguro (~10 ms)</item>
-        <item>Tranquilo (~20 ms)</item>
-    </string-array>
     <!-- Resolution presets -->
-    <string-array name="res_preset_labels">
-        <item>Preset…</item>
-        <item>Auto (0×0, nativo)</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
-        <item>480p (854×480)</item>
-        <item>Tela × 1.0</item>
-        <item>Tela × 0.8</item>
-        <item>Tela × 0.75</item>
-        <item>Tela × 0.5</item>
-        <item>Tela × 0.25</item>
-    </string-array>
     <!-- Keyboard / HUD / immersive additions -->
     <string name="landscape_split_keyboard">Usar teclado em arco dividido no modo paisagem</string>
     <string name="landscape_split_keyboard_hint">Separa as teclas de letras em blocos para o polegar esquerdo e direito quando a tela está na horizontal.</string>

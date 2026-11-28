@@ -13,7 +13,7 @@
     <string name="cat_keyboard_subtitle">按键绑定、无障碍、虚拟键盘与 HUD 控件</string>
     <string name="cat_touchpad_title">触摸板与鼠标</string>
     <string name="cat_touchpad_subtitle">触摸板模式、指针捕获与灵敏度</string>
-    <string name="cat_connection_subtitle">套接字、root、麦克风、摄像头与音频延迟</string>
+    <string name="cat_connection_subtitle">桥接地址、TCP 控制与远端前台调度</string>
     <string name="cat_resolution_subtitle">输出分辨率与预设</string>
     <string name="cat_general_title">通用</string>
     <string name="cat_general_subtitle">屏幕方向与设置通知</string>
@@ -215,7 +215,30 @@
     <string name="gesture_scale_hint">转为触摸的手势（双指开合、三指及以上）会映射到以指针为中心、边长为此值的正方形内。值越大，相同的手指移动幅度越大。</string>
     <string name="disable_multi_finger_switch">禁用双指开合与多指手势</string>
     <string name="disable_multi_finger_hint">开启：双指捏合/张开和三指及以上的手势会被吞掉，不会传到桌面；双指滚动和双指右键仍正常。关闭：双指开合、多指手势作为触摸转发到桌面。</string>
-    <!-- Connection -->
+    <!-- Connection / remote bridge -->
+    <string name="section_bridge">远端桥接</string>
+    <string name="bridge_url_label">桥接地址（QUIC）</string>
+    <string name="bridge_url_hint">quic://host:8080 — 应用通过该地址连接远端 anland-re 桥接的 QUIC 视频/控制通道；TCP 设置与前台调度使用同一端口号，触摸 UDP 端口由桥接自动分配。请填写运行桥接的电脑的局域网地址。</string>
+    <string name="bridge_info_format">地址：%1$s\nTCP 控制端口：%2$s\n触摸 UDP 端口：%3$s</string>
+    <string name="test_connection">测试连接</string>
+    <string name="remote_unknown">未知</string>
+    <string name="remote_testing">正在连接桥接…</string>
+    <string name="remote_pending">正在连接桥接…</string>
+    <string name="remote_ok">桥接：%1$s</string>
+    <string name="remote_status">桥接：%1$s</string>
+    <string name="remote_error">桥接错误：%1$s</string>
+    <string name="remote_invalid_url">桥接地址无效：%1$s</string>
+    <string name="remote_unchanged">桥接已应用此设置</string>
+    <string name="remote_applied">设置已发送到桥接</string>
+    <string name="request_keyframe">请求关键帧</string>
+    <string name="apply_foreground">应用前台调度到桥接</string>
+    <string name="apply_bridge">应用到桥接</string>
+
+    <!-- Remote foreground scheduling -->
+    <string name="section_foreground">前台调度（在桥接主机上执行）</string>
+    <string name="foreground_switch">在桥接主机上启用前台调度</string>
+    <string name="foreground_hint">桥接会把当前焦点的桌面应用（或整个会话）移入主机的 top-app cgroup。策略通过 TCP 发送到桥接，本机不运行任何 root 程序，修改立即生效。</string>
+    <string name="foreground_mode_label">调度范围</string>
     <string name="socket_path_label">守护进程套接字路径</string>
     <string name="second_window_label">打开第二个窗口（独立守护进程与标题）</string>
     <string name="second_window_name_hint">窗口名称（如 work）</string>
@@ -223,16 +246,17 @@
     <string name="root_switch">使用 root 连接（辅助程序）</string>
     <string name="root_hint">启动一个 root 辅助程序（su）连接到套接字，并将连接传回应用。下次连接时生效（请重新打开应用）。</string>
     <string name="topapp_switch">启用前台调度（root）</string>
-    <string name="topapp_hint">让 Linux 桌面获得 Android 前台 CPU 优先级。请在下方选择调度范围；下次连接时生效。</string>
+    <string name="topapp_hint">策略会在修改后立即通过 TCP 发送到桥接；由桥接主机把焦点应用或整个桌面会话移入其 top-app cgroup。</string>
     <string name="topapp_mode_label">前台调度范围</string>
     <string-array name="topapp_mode_options">
-        <item>1 - 当前焦点应用</item>
-        <item>2 - 整个桌面会话</item>
+        <item>关闭</item>
+        <item>当前焦点应用</item>
+        <item>整个桌面会话</item>
     </string-array>
-    <string name="topapp_mode_focused_hint">模式 1：KWin 和当前活动应用的 scope 保持在 top-app。该 scope 中已有的进程及其子进程都会包含；焦点切换时恢复上一个应用。</string>
-    <string name="topapp_mode_whole_hint">模式 2：连接期间将整个 Anland 桌面进程树放入 top-app。后台应用和服务也会提升，功耗更高，但整个会话可获得最高调度优先级。</string>
+    <string name="topapp_mode_focused_hint">当前焦点应用：在桥接主机上保持合成器和当前活动应用的 scope 位于 top-app，焦点切换时恢复上一个应用。</string>
+    <string name="topapp_mode_whole_hint">整个会话：连接期间把整个桌面进程树放入 top-app。后台应用和服务也会提升，功耗更高，但整个会话获得最高调度优先级。</string>
     <string name="topapp_stops_label">扫描结束进程名（可选）</string>
-    <string name="topapp_stops_hint">例如 systemd:init（用“:”分隔）；留空使用内置列表</string>
+    <string name="topapp_stops_hint">以英文逗号分隔的进程名（例如 systemd,init）；留空使用桥接内置列表</string>
     <string name="mic_switch">将麦克风转发到桌面</string>
     <string name="mic_hint">桌面音频始终通过本设备的扬声器播放。启用此项还会把麦克风反向发送到桌面。下次连接时生效（请重新打开应用）。</string>
     <string name="camera_switch">将摄像头转发到桌面</string>
@@ -246,7 +270,8 @@
     <!-- Resolution -->
     <string name="width_hint">宽度（例如 1920）</string>
     <string name="height_hint">高度（例如 1080）</string>
-    <string name="resolution_hint">选择预设或手动输入数值。填 0 表示原生分辨率。\"Screen ×\" 会按本设备面板（横向）缩放。下次连接时生效。</string>
+    <string name="resolution_hint">选择预设，或选择“自定义”后输入尺寸。自动表示跟随设备面板；\"×\" 预设按本设备面板（横向）缩放；0×0 表示自动。编码分辨率会发送到远端桥接。</string>
+    <string name="resolution_restart_note">修改分辨率会重启桥接端的编码器（可能重启其显示连接），画面会短暂冻结。</string>
     <string name="auto_stretch_switch">自动拉伸显示</string>
     <string name="auto_stretch_hint">开启时，显示内容会填满屏幕（必要时拉伸）。关闭时，显示内容保持自定义分辨率的宽高比，四周留黑边（信箱模式）。输入坐标会自动映射。</string>
     <!-- Settings notification -->
@@ -282,20 +307,19 @@
         <item>安全（约 10 毫秒）</item>
         <item>宽松（约 20 毫秒）</item>
     </string-array>
-    <!-- Resolution presets -->
+    <!-- Resolution presets. Index order must match SettingsActivity.resolvePreset. -->
     <string-array name="res_preset_labels">
-        <item>预设…</item>
-        <item>自动（0×0，原生）</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
+        <item>自动（跟随设备）</item>
+        <item>0.25×</item>
+        <item>0.5×</item>
+        <item>0.75×</item>
+        <item>1.0×</item>
         <item>480p (854×480)</item>
-        <item>屏幕 × 1.0</item>
-        <item>屏幕 × 0.8</item>
-        <item>屏幕 × 0.75</item>
-        <item>屏幕 × 0.5</item>
-        <item>屏幕 × 0.25</item>
+        <item>720p (1280×720)</item>
+        <item>1080p (1920×1080)</item>
+        <item>2K (2560×1440)</item>
+        <item>4K (3840×2160)</item>
+        <item>自定义</item>
     </string-array>
     <string name="pad_tap">外接触摸板：合成点击</string>
     <string name="pad_tip">控制指针捕获及沉浸模式外接触摸板的单指轻击、双指轻击和长按拖拽；关闭后实体按键仍然可用。屏幕触摸板不受影响。</string>
@@ -409,4 +433,10 @@
     <string name="hdr_content_gain_hint">调节原生 HDR 内容亮度，范围 0.5×～2.0×，默认 1.0×。SDR 桌面亮度保持不变。修改会自动保存，并在更新后的后端中即时生效。高光仍受输出峰值限制；应用绘制在同一 HDR 画面内的菜单、字幕也会一起变化。</string>
     <string name="hdr_content_gain_value">%1$.2f×</string>
     <string name="hdr_content_gain_reset">恢复 1.0×</string>
+
+    <!-- Remote HDR test pattern -->
+    <string name="hdr_test_title">桥接 HDR 测试图案</string>
+    <string name="hdr_test_pattern">HDR 测试图案</string>
+    <string name="sdr_test_pattern">SDR 测试图案</string>
+    <string name="hdr_test_hint">让桥接把视频源切换为内置的 HDR/SDR 测试图案，用于验证远端 10bit/HDR 输出链路；若桥接不支持 HDR 会返回错误。</string>
 </resources>

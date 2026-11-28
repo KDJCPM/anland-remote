@@ -1,0 +1,12 @@
+Anland Remote
+Copyright (C) 2026 KDJCPM and contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+The Anland v3 protocol implementation under bridge/vendor/anland and the
+Android application under android/ are derived from Anland
+(https://github.com/SuperTurtleDev/anland, legacy branch), also licensed under
+the GNU General Public License v3. See LICENSE.

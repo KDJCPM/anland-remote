@@ -15,7 +15,6 @@
     <string name="cat_keyboard_subtitle">Asignación de teclas, accesibilidad, teclado virtual y controles del HUD</string>
     <string name="cat_touchpad_title">Panel táctil y ratón</string>
     <string name="cat_touchpad_subtitle">Modo panel táctil, captura del puntero y sensibilidad</string>
-    <string name="cat_connection_subtitle">Socket, root, micrófono, cámara y latencia de audio</string>
     <string name="cat_resolution_subtitle">Resolución de salida y preajustes</string>
     <string name="cat_general_title">General</string>
     <string name="cat_general_subtitle">Orientación de la pantalla y notificación de ajustes</string>
@@ -231,16 +230,7 @@
     <string name="root_switch">Conectar con root (proceso auxiliar)</string>
     <string name="root_hint">Inicia un proceso auxiliar con root (su) que se conecta al socket y pasa la conexión a la aplicación. Se aplica en la próxima conexión (vuelve a abrir la aplicación).</string>
     <string name="topapp_switch">Activar planificación de primer plano (root)</string>
-    <string name="topapp_hint">Da al escritorio Linux la prioridad de CPU de primer plano de Android. Selecciona abajo el alcance de la planificación; los cambios se aplican en la próxima conexión.</string>
     <string name="topapp_mode_label">Alcance de la planificación de primer plano</string>
-    <string-array name="topapp_mode_options">
-        <item>1 - Aplicación activa</item>
-        <item>2 - Toda la sesión de escritorio</item>
-    </string-array>
-    <string name="topapp_mode_focused_hint">Modo 1: mantiene KWin y el ámbito de la aplicación activa en top-app. Se incluyen los procesos existentes de ese ámbito y sus procesos hijo; la aplicación anterior se restaura cuando cambia el foco.</string>
-    <string name="topapp_mode_whole_hint">Modo 2: mueve todo el árbol de procesos del escritorio de Anland a top-app hasta la desconexión. Las aplicaciones y los servicios en segundo plano también reciben prioridad, lo que consume más energía, pero da a la sesión la máxima prioridad.</string>
-    <string name="topapp_stops_label">Nombres de procesos donde detener el escaneo (opcional)</string>
-    <string name="topapp_stops_hint">p. ej., systemd:init (separados por «:»); si se deja vacío, se usan los valores integrados predeterminados</string>
     <string name="mic_switch">Reenviar el micrófono al escritorio</string>
     <string name="mic_hint">El audio del escritorio siempre se reproduce por el altavoz de este dispositivo. Si activas esta opción, el micrófono también se envía en sentido contrario. Se aplica en la próxima conexión (vuelve a abrir la aplicación).</string>
     <string name="camera_switch">Reenviar la cámara al escritorio</string>
@@ -287,30 +277,8 @@
     <string name="key_back">Atrás</string>
 
     <!-- Audio latency presets -->
-    <string-array name="latency_labels">
-        <item>Automática (predeterminada del motor)</item>
-        <item>Ultrabaja (~1 ms)</item>
-        <item>Baja (~3 ms)</item>
-        <item>Equilibrada (~5 ms)</item>
-        <item>Segura (~10 ms)</item>
-        <item>Holgada (~20 ms)</item>
-    </string-array>
 
     <!-- Resolution presets -->
-    <string-array name="res_preset_labels">
-        <item>Preajuste…</item>
-        <item>Automática (0×0, nativa)</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
-        <item>480p (854×480)</item>
-        <item>Pantalla × 1,0</item>
-        <item>Pantalla × 0,8</item>
-        <item>Pantalla × 0,75</item>
-        <item>Pantalla × 0,5</item>
-        <item>Pantalla × 0,25</item>
-    </string-array>
     <string name="pad_tap">Panel táctil externo: clics sintéticos</string>
     <string name="pad_tip">Controla los toques con uno y dos dedos y el arrastre con pulsación larga en paneles táctiles externos capturados o en modo inmersivo. Los botones físicos siguen funcionando aunque esté desactivado. El panel táctil en pantalla no cambia.</string>
     <string name="pad_guard">Ignorar los toques del panel táctil externo durante %1$d ms después de desplazarse (0 = desactivado)</string>

@@ -13,7 +13,6 @@
     <string name="cat_keyboard_subtitle">키 바인딩, 접근성, 가상 키보드 및 HUD 컨트롤</string>
     <string name="cat_touchpad_title">터치패드 및 마우스</string>
     <string name="cat_touchpad_subtitle">터치패드 모드, 포인터 캡처 및 감도</string>
-    <string name="cat_connection_subtitle">소켓, 루트, 마이크, 카메라 및 오디오 지연시간</string>
     <string name="cat_resolution_subtitle">출력 해상도 및 프리셋</string>
     <string name="cat_general_title">일반</string>
     <string name="cat_general_subtitle">화면 방향 및 설정 알림</string>
@@ -133,16 +132,7 @@
     <string name="root_switch">루트로 연결 (헬퍼)</string>
     <string name="root_hint">소켓에 연결하여 연결을 앱으로 전달하는 루트 헬퍼(su)를 실행합니다. 다음 연결 시(앱을 다시 열 때) 적용됩니다.</string>
     <string name="topapp_switch">포그라운드 스케줄링 사용 (root)</string>
-    <string name="topapp_hint">Linux 데스크톱에 Android 포그라운드 CPU 우선순위를 부여합니다. 아래에서 범위를 선택하며 다음 연결부터 적용됩니다.</string>
     <string name="topapp_mode_label">포그라운드 스케줄링 범위</string>
-    <string-array name="topapp_mode_options">
-        <item>1 - 포커스된 앱</item>
-        <item>2 - 전체 데스크톱 세션</item>
-    </string-array>
-    <string name="topapp_mode_focused_hint">모드 1: KWin과 활성 앱 scope를 top-app에 유지합니다. 해당 scope의 기존 프로세스와 자식 프로세스가 포함되며 포커스가 바뀌면 이전 앱을 복원합니다.</string>
-    <string name="topapp_mode_whole_hint">모드 2: 연결이 끝날 때까지 전체 Anland 데스크톱 프로세스 트리를 top-app으로 이동합니다. 백그라운드 앱과 서비스도 향상되어 전력 사용은 늘지만 세션 우선순위는 최대가 됩니다.</string>
-    <string name="topapp_stops_label">스캔 정지 프로세스 이름 (선택 사항)</string>
-    <string name="topapp_stops_hint">예: systemd:init (":"로 구분); 비워두면 기본 목록 사용</string>
     <string name="mic_switch">마이크를 데스크톱으로 전달</string>
     <string name="mic_hint">데스크톱 오디오는 항상 이 기기의 스피커로 재생됩니다. 이 옵션을 켜면 마이크도 반대 방향으로 전송됩니다. 다음 연결 시(앱을 다시 열 때) 적용됩니다.</string>
     <string name="camera_switch">카메라를 데스크톱으로 전달</string>
@@ -184,29 +174,7 @@
     <string name="key_home">홈</string>
     <string name="key_back">뒤로</string>
     <!-- Audio latency presets -->
-    <string-array name="latency_labels">
-        <item>자동 (엔진 기본값)</item>
-        <item>초저지연 (~1 ms)</item>
-        <item>낮음 (~3 ms)</item>
-        <item>균형 (~5 ms)</item>
-        <item>안전 (~10 ms)</item>
-        <item>여유 (~20 ms)</item>
-    </string-array>
     <!-- Resolution presets -->
-    <string-array name="res_preset_labels">
-        <item>프리셋…</item>
-        <item>자동 (0×0, 네이티브)</item>
-        <item>4K (3840×2160)</item>
-        <item>2K (2560×1440)</item>
-        <item>1080p (1920×1080)</item>
-        <item>720p (1280×720)</item>
-        <item>480p (854×480)</item>
-        <item>화면 × 1.0</item>
-        <item>화면 × 0.8</item>
-        <item>화면 × 0.75</item>
-        <item>화면 × 0.5</item>
-        <item>화면 × 0.25</item>
-    </string-array>
     <!-- Keyboard / HUD / immersive additions -->
     <string name="landscape_split_keyboard">가로 모드에서 분할 아치 키보드 사용</string>
     <string name="landscape_split_keyboard_hint">화면이 가로일 때 문자 키를 왼쪽과 오른쪽 엄지 영역으로 나눕니다.</string>

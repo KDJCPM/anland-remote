@@ -57,13 +57,9 @@ import java.util.TreeSet;
 public class SettingsActivity extends Activity {
     private static final String TAG = "AnlandSettings";
     private static final String PREFS_NAME = "anland_settings";
+    // Kept for preference compatibility; the value is a QUIC URL for the remote
+    // bridge (quic://host:port), not a unix socket path.
     private static final String KEY_SOCKET_PATH = "socket_path";
-    private static final String KEY_USE_ROOT = "use_root";
-    private static final String KEY_MIC_ENABLED = "mic_enabled";
-    private static final String KEY_CAMERA_ENABLED = "camera_enabled";
-    private static final String KEY_AUDIO_KEEPALIVE = "audio_keepalive";
-    private static final String KEY_SPEAKER_LATENCY_MS = "speaker_latency_ms";
-    private static final String KEY_MIC_LATENCY_MS = "mic_latency_ms";
     private static final String KEY_ACCESSIBILITY_ENABLED = "accessibility_key_intercept";
     private static final String KEY_IMMERSIVE_ENABLED = ImmersiveMode.KEY_ENABLED;
     private static final String KEY_IMMERSIVE_KEYCODE = ImmersiveMode.KEY_KEYCODE;
@@ -82,7 +78,9 @@ public class SettingsActivity extends Activity {
     private static final String KEY_NOTIFICATION_ENABLED = "settings_notification";
     private static final String KEY_ORIENTATION = "screen_orientation";
     private static final String[] ORIENTATION_VALUES = {"default", "landscape", "portrait"};
-    private static final String DEFAULT_SOCKET_PATH = "/data/local/tmp/display_daemon.sock";
+    // Resolution preset list index (parallel to R.array.res_preset_labels).
+    private static final String KEY_RES_PRESET = "res_preset_index";
+    private static final int RES_PRESET_CUSTOM = 10;
     private static final int UNBOUND = -1;
 
     // ===== 新增：触摸板 Key =====
@@ -99,10 +97,6 @@ public class SettingsActivity extends Activity {
     private static final String KEY_PAD_TAP = "pad_tap";
     private static final String KEY_PAD_SCROLL_GUARD_MS = "pad_scroll_guard_ms";
     private static final String KEY_PAD_DEBUG = "pad_debug";
-
-    // Latency presets: target buffer in ms (0 = auto). The user-visible labels live
-    // in the R.array.latency_labels string-array, parallel to this array.
-    private static final int[] LATENCY_MS = {0, 1, 3, 5, 10, 20};
 
     // Which secondary page is on screen. Back walks up to the parent page;
     // Back from HOME exits the activity.
@@ -1519,6 +1513,12 @@ public class SettingsActivity extends Activity {
             prefs.edit().putBoolean(MainActivity.KEY_EXPERIMENTAL_HDR, checked).apply();
             brightness.setEnabled(checked);
             contentGain.setEnabled(checked);
+            // The remote bridge follows the HDR switch as well.
+            remoteSet("hdr", checked ? "1" : "0", false, result -> {
+                if (result != null && !result.ok)
+                    Toast.makeText(this, getString(R.string.remote_error, result.describe()),
+                            Toast.LENGTH_SHORT).show();
+            });
         });
         root.addView(row);
         root.addView(contentGain, new LinearLayout.LayoutParams(
@@ -1530,6 +1530,59 @@ public class SettingsActivity extends Activity {
         hint.setTextColor(Color.GRAY);
         hint.setPadding(0, dp(4), 0, dp(12));
         root.addView(hint);
+
+        // Bridge-side HDR test pattern. The bridge switches its source to a
+        // built-in pattern so the HDR/SDR output path can be verified without a
+        // desktop; errors from the bridge are shown verbatim.
+        TextView testLabel = new TextView(this);
+        testLabel.setText(R.string.hdr_test_title);
+        testLabel.setTextSize(15);
+        testLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        testLabel.setPadding(0, dp(8), 0, dp(4));
+        root.addView(testLabel);
+
+        final TextView testStatus = new TextView(this);
+        testStatus.setTextSize(12);
+        testStatus.setTextColor(Color.DKGRAY);
+        testStatus.setPadding(0, dp(8), 0, 0);
+
+        LinearLayout testRow = new LinearLayout(this);
+        testRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button hdrTest = new Button(this);
+        hdrTest.setText(R.string.hdr_test_pattern);
+        hdrTest.setAllCaps(false);
+        hdrTest.setTextSize(12);
+        hdrTest.setMinWidth(0);
+        hdrTest.setMinimumWidth(0);
+        hdrTest.setPadding(dp(4), 0, dp(4), 0);
+        hdrTest.setOnClickListener(view -> {
+            testStatus.setText(R.string.remote_pending);
+            remoteTestHdr(true, result -> testStatus.setText(remoteFeedback(result)));
+        });
+        testRow.addView(hdrTest, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button sdrTest = new Button(this);
+        sdrTest.setText(R.string.sdr_test_pattern);
+        sdrTest.setAllCaps(false);
+        sdrTest.setTextSize(12);
+        sdrTest.setMinWidth(0);
+        sdrTest.setMinimumWidth(0);
+        sdrTest.setPadding(dp(4), 0, dp(4), 0);
+        sdrTest.setOnClickListener(view -> {
+            testStatus.setText(R.string.remote_pending);
+            remoteTestHdr(false, result -> testStatus.setText(remoteFeedback(result)));
+        });
+        testRow.addView(sdrTest, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(testRow);
+
+        TextView testHint = new TextView(this);
+        testHint.setText(R.string.hdr_test_hint);
+        testHint.setTextSize(12);
+        testHint.setTextColor(Color.GRAY);
+        testHint.setPadding(0, dp(4), 0, 0);
+        root.addView(testHint);
+        root.addView(testStatus);
     }
 
     private void updateHdrContentGainButton(Button button, SharedPreferences prefs) {
@@ -1677,355 +1730,545 @@ public class SettingsActivity extends Activity {
         dialog.show();
     }
 
-    // Connection settings: a custom daemon socket path and a "connect with root"
-    // toggle. In root mode the app launches the bundled helper via `su -c`, which
-    // connects to the socket and passes the fd back (see MainActivity).
+    // ============================================================
+    // Remote bridge (URL, TCP control, foreground scheduling)
+    // ============================================================
+
+    /** Current bridge URL from preferences, never null/blank. */
+    private String bridgeUrl() {
+        String url = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_SOCKET_PATH, RemoteControl.DEFAULT_URL);
+        if (url == null || url.trim().isEmpty())
+            url = RemoteControl.DEFAULT_URL;
+        return url.trim();
+    }
+
+    /** URL text from a field, falling back to the default when empty. */
+    private static String urlFrom(EditText input) {
+        String url = input == null ? "" : input.getText().toString().trim();
+        return url.isEmpty() ? RemoteControl.DEFAULT_URL : url;
+    }
+
+    /**
+     * Sends SET key=value to the current bridge URL, shutting the one-shot TCP
+     * client down once the answer (or timeout) arrives. `cb` runs on the main
+     * thread.
+     */
+    private void remoteSet(final String key, final String value, final boolean onlyIfChanged,
+                           RemoteControl.Callback cb) {
+        final RemoteControl rc = new RemoteControl(bridgeUrl());
+        RemoteControl.Callback done = result -> {
+            rc.shutdown();
+            if (result.ok) RemoteControl.markApplied(key, value);
+            if (cb != null) cb.onResult(result);
+        };
+        if (onlyIfChanged) rc.setIfChanged(key, value, done);
+        else rc.set(key, value, done);
+    }
+
+    /** Sends SET foreground=... stops=... to the current bridge. */
+    private void remoteForeground(final String mode, final String stops,
+                                  final boolean onlyIfChanged, RemoteControl.Callback cb) {
+        final RemoteControl rc = new RemoteControl(bridgeUrl());
+        RemoteControl.Callback done = result -> {
+            rc.shutdown();
+            if (result.ok)
+                RemoteControl.markApplied("foreground",
+                        RemoteControl.foregroundPolicy(mode, stops));
+            if (cb != null) cb.onResult(result);
+        };
+        if (onlyIfChanged) rc.setForegroundIfChanged(mode, stops, done);
+        else rc.setForeground(mode, stops, done);
+    }
+
+    /** Sends TEST hdr=0|1 to the current bridge (test-pattern source). */
+    private void remoteTestHdr(final boolean hdr, RemoteControl.Callback cb) {
+        final RemoteControl rc = new RemoteControl(bridgeUrl());
+        rc.testHdr(hdr, result -> {
+            rc.shutdown();
+            if (cb != null) cb.onResult(result);
+        });
+    }
+
+    /** One-line feedback for a remote action. */
+    private String remoteFeedback(RemoteControl.Result result) {
+        if (result == null)
+            return getString(R.string.remote_pending);
+        if (result.skipped)
+            return getString(R.string.remote_unchanged);
+        return result.ok
+                ? getString(R.string.remote_ok, result.describe())
+                : getString(R.string.remote_error, result.describe());
+    }
+
     private void addConnectionSection(LinearLayout root) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
-        // Socket path
-        TextView sockLabel = new TextView(this);
-        sockLabel.setText(R.string.socket_path_label);
-        sockLabel.setTextSize(14);
-        sockLabel.setTextColor(Color.GRAY);
-        sockLabel.setPadding(0, 0, 0, dp(4));
-        root.addView(sockLabel);
+        addSectionHeader(root, R.string.section_bridge, 0);
 
-        EditText socketInput = new EditText(this);
-        socketInput.setSingleLine(true);
-        socketInput.setText(prefs.getString(KEY_SOCKET_PATH, DEFAULT_SOCKET_PATH));
-        socketInput.setHint(DEFAULT_SOCKET_PATH);
-        socketInput.addTextChangedListener(new TextWatcher() {
+        // ---- Bridge URL ----
+        TextView urlLabel = new TextView(this);
+        urlLabel.setText(R.string.bridge_url_label);
+        urlLabel.setTextSize(14);
+        urlLabel.setTextColor(Color.GRAY);
+        urlLabel.setPadding(0, 0, 0, dp(4));
+        root.addView(urlLabel);
+
+        EditText urlInput = new EditText(this);
+        urlInput.setSingleLine(true);
+        urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setText(prefs.getString(KEY_SOCKET_PATH, RemoteControl.DEFAULT_URL));
+        urlInput.setHint(RemoteControl.DEFAULT_URL);
+        root.addView(urlInput);
+
+        urlInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putString(KEY_SOCKET_PATH, s.toString().trim()).apply();
+                        .putString(KEY_SOCKET_PATH, s.toString().trim()).apply();
             }
         });
-        root.addView(socketInput);
 
-        // Open a second window: an independent pipeline in the same process, targeting
-        // its own daemon socket and shown with its own title. Launched as a new task
-        // (freeform / split-screen) via SecondaryActivity.
-        TextView secLabel = new TextView(this);
-        secLabel.setText(R.string.second_window_label);
-        secLabel.setTextSize(14);
-        secLabel.setTextColor(Color.GRAY);
-        secLabel.setPadding(0, dp(16), 0, dp(4));
-        root.addView(secLabel);
+        TextView urlHint = new TextView(this);
+        urlHint.setText(R.string.bridge_url_hint);
+        urlHint.setTextSize(12);
+        urlHint.setTextColor(Color.GRAY);
+        urlHint.setPadding(0, dp(4), 0, 0);
+        root.addView(urlHint);
 
-        EditText secName = new EditText(this);
-        secName.setSingleLine(true);
-        secName.setHint(R.string.second_window_name_hint);
-        root.addView(secName);
+        // ---- Remote bridge info ----
+        final String[] touchUdpPort = {getString(R.string.remote_unknown)};
+        final TextView infoView = new TextView(this);
+        infoView.setTextSize(12);
+        infoView.setTextColor(Color.DKGRAY);
+        infoView.setPadding(0, dp(12), 0, 0);
+        root.addView(infoView);
 
-        EditText secSocket = new EditText(this);
-        secSocket.setSingleLine(true);
-        secSocket.setHint(DEFAULT_SOCKET_PATH);
-        root.addView(secSocket);
-
-        Button secOpen = new Button(this);
-        secOpen.setText(R.string.second_window_open);
-        secOpen.setOnClickListener(v -> {
-            Intent i = new Intent(this, SecondaryActivity.class);
-            String sp = secSocket.getText().toString().trim();
-            String wn = secName.getText().toString().trim();
-            if (!sp.isEmpty()) i.putExtra(MainActivity.EXTRA_SOCKET_PATH, sp);
-            if (!wn.isEmpty()) i.putExtra(MainActivity.EXTRA_WINDOW_NAME, wn);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-            startActivity(i);
+        final Runnable refreshInfo = () -> {
+            String url = urlFrom(urlInput);
+            boolean valid = RemoteControl.isValidUrl(url);
+            infoView.setText(getString(R.string.bridge_info_format, url,
+                    valid ? String.valueOf(RemoteControl.portOf(url))
+                          : getString(R.string.remote_unknown),
+                    touchUdpPort[0]));
+        };
+        urlInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) { refreshInfo.run(); }
         });
-        root.addView(secOpen);
+        refreshInfo.run();
 
-        // Connect with root
-        Switch rootSwitch = new Switch(this);
-        rootSwitch.setText(R.string.root_switch);
-        rootSwitch.setTextSize(14);
-        rootSwitch.setPadding(0, dp(16), 0, 0);
-        rootSwitch.setChecked(prefs.getBoolean(KEY_USE_ROOT, true));
-        rootSwitch.setOnCheckedChangeListener((v, checked) ->
+        // ---- Test connection (TCP HELLO + STATUS) ----
+        final TextView actionStatus = new TextView(this);
+        actionStatus.setTextSize(12);
+        actionStatus.setTextColor(Color.DKGRAY);
+        actionStatus.setPadding(0, dp(8), 0, 0);
+
+        Button test = new Button(this);
+        test.setText(R.string.test_connection);
+        test.setOnClickListener(v -> {
+            final String url = urlFrom(urlInput);
+            if (!RemoteControl.isValidUrl(url)) {
+                actionStatus.setText(getString(R.string.remote_invalid_url, url));
+                return;
+            }
+            actionStatus.setText(R.string.remote_testing);
+            final RemoteControl rc = new RemoteControl(url);
+            rc.hello(hello -> {
+                if (!hello.ok) {
+                    rc.shutdown();
+                    actionStatus.setText(getString(R.string.remote_error, hello.describe()));
+                    return;
+                }
+                rc.status(RemoteControl.TIMEOUT_MS, status -> {
+                    rc.shutdown();
+                    if (!status.ok) {
+                        actionStatus.setText(getString(R.string.remote_error, status.describe()));
+                        return;
+                    }
+                    String udp = status.get("udp_port", "");
+                    touchUdpPort[0] = udp.isEmpty()
+                            ? getString(R.string.remote_unknown) : udp;
+                    refreshInfo.run();
+                    actionStatus.setText(getString(R.string.remote_status, status.describe()));
+                });
+            });
+        });
+        root.addView(test);
+        root.addView(actionStatus);
+
+        // ---- One-shot actions ----
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, dp(8), 0, 0);
+
+        Button keyframe = new Button(this);
+        keyframe.setText(R.string.request_keyframe);
+        keyframe.setAllCaps(false);
+        keyframe.setTextSize(12);
+        keyframe.setMinWidth(0);
+        keyframe.setMinimumWidth(0);
+        keyframe.setPadding(dp(4), 0, dp(4), 0);
+        keyframe.setOnClickListener(v -> {
+            final RemoteControl rc = new RemoteControl(urlFrom(urlInput));
+            rc.requestKeyframe(result -> {
+                rc.shutdown();
+                actionStatus.setText(remoteFeedback(result));
+            });
+        });
+        actions.addView(keyframe, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        Button applyAll = new Button(this);
+        applyAll.setText(R.string.apply_bridge);
+        applyAll.setAllCaps(false);
+        applyAll.setTextSize(12);
+        applyAll.setMinWidth(0);
+        applyAll.setMinimumWidth(0);
+        applyAll.setPadding(dp(4), 0, dp(4), 0);
+        applyAll.setOnClickListener(v -> {
+            SharedPreferences p = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String res = RemoteControl.resolutionSpec(
+                    p.getInt("custom_width", 0), p.getInt("custom_height", 0));
+            boolean hdr = p.getBoolean(MainActivity.KEY_EXPERIMENTAL_HDR, false);
+            boolean topApp = p.getBoolean(MainActivity.KEY_TOPAPP, false);
+            int mode = p.getInt(MainActivity.KEY_TOPAPP_MODE, 1);
+            String stops = p.getString(MainActivity.KEY_TOPAPP_STOPS, "").trim();
+            final int[] pending = {3};
+            final boolean[] failed = {false};
+            RemoteControl.Callback done = result -> {
+                if (result != null && !result.ok) {
+                    failed[0] = true;
+                    actionStatus.setText(remoteFeedback(result));
+                }
+                if (--pending[0] == 0 && !failed[0])
+                    actionStatus.setText(R.string.remote_applied);
+            };
+            remoteSet("resolution", res, false, done);
+            remoteSet("hdr", hdr ? "1" : "0", false, done);
+            remoteForeground(RemoteControl.foregroundMode(topApp, mode), stops, false, done);
+        });
+        actions.addView(applyAll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(actions);
+
+        // ---- Foreground scheduling (executed on the bridge host) ----
+        addSectionHeader(root, R.string.section_foreground, dp(20));
+
+        final Switch fgSwitch = new Switch(this);
+        fgSwitch.setText(R.string.foreground_switch);
+        fgSwitch.setTextSize(14);
+        fgSwitch.setChecked(prefs.getBoolean(MainActivity.KEY_TOPAPP, false));
+        root.addView(fgSwitch);
+
+        TextView fgHint = new TextView(this);
+        fgHint.setText(R.string.foreground_hint);
+        fgHint.setTextSize(12);
+        fgHint.setTextColor(Color.GRAY);
+        fgHint.setPadding(0, dp(4), 0, 0);
+        root.addView(fgHint);
+
+        TextView fgModeLabel = new TextView(this);
+        fgModeLabel.setText(R.string.foreground_mode_label);
+        fgModeLabel.setTextSize(14);
+        fgModeLabel.setPadding(0, dp(12), 0, dp(4));
+        root.addView(fgModeLabel);
+
+        final Spinner fgSpinner = new Spinner(this);
+        fgSpinner.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item,
+                getResources().getStringArray(R.array.topapp_mode_options)));
+        int savedFgMode = prefs.getInt(MainActivity.KEY_TOPAPP_MODE, 1);
+        boolean savedFgEnabled = prefs.getBoolean(MainActivity.KEY_TOPAPP, false);
+        fgSpinner.setSelection(savedFgEnabled ? (savedFgMode == 2 ? 2 : 1) : 0);
+        fgSpinner.setEnabled(savedFgEnabled);
+        root.addView(fgSpinner);
+
+        TextView fgModeHint = new TextView(this);
+        fgModeHint.setTextSize(12);
+        fgModeHint.setTextColor(Color.GRAY);
+        fgModeHint.setPadding(0, dp(4), 0, dp(4));
+        fgModeHint.setText(savedFgMode == 2
+                ? R.string.topapp_mode_whole_hint : R.string.topapp_mode_focused_hint);
+        root.addView(fgModeHint);
+
+        TextView fgStopsLabel = new TextView(this);
+        fgStopsLabel.setText(R.string.topapp_stops_label);
+        fgStopsLabel.setTextSize(14);
+        fgStopsLabel.setPadding(0, dp(8), 0, dp(4));
+        root.addView(fgStopsLabel);
+
+        final EditText fgStops = new EditText(this);
+        fgStops.setSingleLine(true);
+        fgStops.setText(prefs.getString(MainActivity.KEY_TOPAPP_STOPS, ""));
+        fgStops.setHint(R.string.topapp_stops_hint);
+        fgStops.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putString(MainActivity.KEY_TOPAPP_STOPS, s.toString().trim()).apply();
+            }
+        });
+        root.addView(fgStops);
+
+        final TextView fgStatus = new TextView(this);
+        fgStatus.setTextSize(12);
+        fgStatus.setTextColor(Color.DKGRAY);
+        fgStatus.setPadding(0, dp(8), 0, 0);
+        root.addView(fgStatus);
+
+        Button applyForeground = new Button(this);
+        applyForeground.setText(R.string.apply_foreground);
+        applyForeground.setAllCaps(false);
+        applyForeground.setTextSize(12);
+        applyForeground.setOnClickListener(view -> {
+            boolean enabled = fgSwitch.isChecked();
+            int pos = fgSpinner.getSelectedItemPosition();
+            int stored = pos == 2 ? 2 : 1;
+            boolean want = enabled && pos > 0;
+            fgStatus.setText(R.string.remote_pending);
+            remoteForeground(RemoteControl.foregroundMode(want, stored),
+                    fgStops.getText().toString().trim(), false,
+                    result -> fgStatus.setText(remoteFeedback(result)));
+        });
+        root.addView(applyForeground);
+
+        final boolean[] syncingFg = {false};
+        // Spinners dispatch an initial selection callback during the first
+        // layout; skip it so opening the page does not reconfigure the bridge.
+        final boolean[] firstFgSelection = {true};
+        // Remember the chosen scope while the switch is off, so re-enabling it
+        // restores the previous selection instead of always falling back to
+        // "focused".
+        final int[] lastFgScope = {savedFgEnabled
+                ? (savedFgMode == 2 ? 2 : 1) : 1};
+
+        final Runnable persistForeground = () -> {
+            boolean enabled = fgSwitch.isChecked();
+            int pos = fgSpinner.getSelectedItemPosition();
+            if (!enabled) pos = 0;
+            int stored = pos == 2 ? 2 : 1;
+            boolean want = enabled && pos > 0;
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_USE_ROOT, checked).apply());
-        root.addView(rootSwitch);
-
-        TextView rootHint = new TextView(this);
-        rootHint.setText(R.string.root_hint);
-        rootHint.setTextSize(12);
-        rootHint.setTextColor(Color.GRAY);
-        rootHint.setPadding(0, dp(4), 0, 0);
-        root.addView(rootHint);
-
-        // Foreground scheduling (root). The selected scope mode is snapshotted
-        // on connect so an active helper always has one consistent restore path.
-        Switch topappSwitch = new Switch(this);
-        topappSwitch.setText(R.string.topapp_switch);
-        topappSwitch.setTextSize(14);
-        topappSwitch.setPadding(0, dp(16), 0, 0);
-        topappSwitch.setChecked(prefs.getBoolean(MainActivity.KEY_TOPAPP, false));
-        root.addView(topappSwitch);
-
-        TextView topappHint = new TextView(this);
-        topappHint.setText(R.string.topapp_hint);
-        topappHint.setTextSize(12);
-        topappHint.setTextColor(Color.GRAY);
-        topappHint.setPadding(0, dp(4), 0, 0);
-        root.addView(topappHint);
-
-        TextView topappModeLabel = new TextView(this);
-        topappModeLabel.setText(R.string.topapp_mode_label);
-        topappModeLabel.setTextSize(14);
-        topappModeLabel.setPadding(0, dp(12), 0, dp(4));
-        root.addView(topappModeLabel);
-
-        Spinner topappModeSpinner = new Spinner(this);
-        topappModeSpinner.setAdapter(new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_dropdown_item,
-            getResources().getStringArray(R.array.topapp_mode_options)));
-        int savedTopappMode = prefs.getInt(MainActivity.KEY_TOPAPP_MODE, 1);
-        topappModeSpinner.setSelection(savedTopappMode == 2 ? 1 : 0);
-        root.addView(topappModeSpinner);
-
-        TextView topappModeHint = new TextView(this);
-        topappModeHint.setTextSize(12);
-        topappModeHint.setTextColor(Color.GRAY);
-        topappModeHint.setPadding(0, dp(4), 0, dp(4));
-        root.addView(topappModeHint);
-
-        TextView topappStopsLabel = new TextView(this);
-        topappStopsLabel.setText(R.string.topapp_stops_label);
-        topappStopsLabel.setTextSize(14);
-        topappStopsLabel.setPadding(0, dp(8), 0, dp(4));
-        root.addView(topappStopsLabel);
-
-        EditText topappStopsInput = new EditText(this);
-        topappStopsInput.setSingleLine(true);
-        topappStopsInput.setText(prefs.getString(MainActivity.KEY_TOPAPP_STOPS, ""));
-        topappStopsInput.setHint(R.string.topapp_stops_hint);
-        topappStopsInput.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) {
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putString(MainActivity.KEY_TOPAPP_STOPS, s.toString().trim()).apply();
-            }
-        });
-        root.addView(topappStopsInput);
-
-        Runnable updateTopappControls = () -> {
-            boolean enabled = topappSwitch.isChecked();
-            boolean wholeSession = topappModeSpinner.getSelectedItemPosition() == 1;
-            topappModeLabel.setEnabled(enabled);
-            topappModeSpinner.setEnabled(enabled);
-            topappModeHint.setEnabled(enabled);
-            topappModeHint.setText(wholeSession
-                    ? R.string.topapp_mode_whole_hint
-                    : R.string.topapp_mode_focused_hint);
-            topappStopsLabel.setEnabled(enabled);
-            topappStopsInput.setEnabled(enabled);
+                    .putBoolean(MainActivity.KEY_TOPAPP, want)
+                    .putInt(MainActivity.KEY_TOPAPP_MODE, stored).apply();
+            fgSpinner.setEnabled(enabled);
+            fgModeLabel.setEnabled(enabled);
+            fgModeHint.setEnabled(enabled);
+            fgStopsLabel.setEnabled(enabled);
+            fgStops.setEnabled(enabled);
+            fgModeHint.setText(pos == 2
+                    ? R.string.topapp_mode_whole_hint : R.string.topapp_mode_focused_hint);
+            remoteForeground(RemoteControl.foregroundMode(want, stored),
+                    fgStops.getText().toString().trim(), false,
+                    result -> fgStatus.setText(remoteFeedback(result)));
         };
 
-        topappSwitch.setOnCheckedChangeListener((v, checked) -> {
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(MainActivity.KEY_TOPAPP, checked).apply();
-            updateTopappControls.run();
+        fgSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (syncingFg[0]) return;
+            syncingFg[0] = true;
+            if (checked) {
+                if (fgSpinner.getSelectedItemPosition() == 0)
+                    fgSpinner.setSelection(lastFgScope[0]);
+            } else {
+                if (fgSpinner.getSelectedItemPosition() > 0)
+                    lastFgScope[0] = fgSpinner.getSelectedItemPosition();
+                fgSpinner.setSelection(0);
+            }
+            fgSpinner.setEnabled(checked);
+            syncingFg[0] = false;
+            persistForeground.run();
         });
-        topappModeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+        fgSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putInt(MainActivity.KEY_TOPAPP_MODE, pos + 1).apply();
-                updateTopappControls.run();
+                if (syncingFg[0]) return;
+                if (firstFgSelection[0]) { firstFgSelection[0] = false; return; }
+                syncingFg[0] = true;
+                boolean enabled = pos > 0;
+                if (enabled) lastFgScope[0] = pos;
+                fgSwitch.setChecked(enabled);
+                fgSpinner.setEnabled(enabled);
+                syncingFg[0] = false;
+                persistForeground.run();
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
-        updateTopappControls.run();
+        // Changing the stop list only takes effect when the field loses focus so
+        // the bridge is not reconfigured on every keystroke.
+        fgStops.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) persistForeground.run();
+        });
 
-        // Forward microphone: capture the device mic and expose it to the Linux
-        // desktop as a recording source. Requires the RECORD_AUDIO permission, which
-        // MainActivity requests when this is on.
-        Switch micSwitch = new Switch(this);
-        micSwitch.setText(R.string.mic_switch);
-        micSwitch.setTextSize(14);
-        micSwitch.setPadding(0, dp(16), 0, 0);
-        micSwitch.setChecked(prefs.getBoolean(KEY_MIC_ENABLED, false));
-        micSwitch.setOnCheckedChangeListener((v, checked) ->
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_MIC_ENABLED, checked).apply());
-        root.addView(micSwitch);
-
-        TextView micHint = new TextView(this);
-        micHint.setText(R.string.mic_hint);
-        micHint.setTextSize(12);
-        micHint.setTextColor(Color.GRAY);
-        micHint.setPadding(0, dp(4), 0, 0);
-        root.addView(micHint);
-
-        // Forward camera: expose the device camera(s) to the Linux desktop. When on,
-        // the app pre-creates the camera service resources at startup (CameraX is only
-        // opened once the desktop actually requests a recording). Requires the CAMERA
-        // permission, which MainActivity requests when this is enabled.
-        Switch cameraSwitch = new Switch(this);
-        cameraSwitch.setText(R.string.camera_switch);
-        cameraSwitch.setTextSize(14);
-        cameraSwitch.setPadding(0, dp(16), 0, 0);
-        cameraSwitch.setChecked(prefs.getBoolean(KEY_CAMERA_ENABLED, false));
-        cameraSwitch.setOnCheckedChangeListener((v, checked) ->
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_CAMERA_ENABLED, checked).apply());
-        root.addView(cameraSwitch);
-
-        TextView cameraHint = new TextView(this);
-        cameraHint.setText(R.string.camera_hint);
-        cameraHint.setTextSize(12);
-        cameraHint.setTextColor(Color.GRAY);
-        cameraHint.setPadding(0, dp(4), 0, 0);
-        root.addView(cameraHint);
-
-        // Audio keep-alive: keep the AAudio output stream running (fed near-silent
-        // keepalive) so short Linux UI sounds (volume ticks, key clicks) always play
-        // immediately. Off by default so the audio path can sleep when the desktop is
-        // silent and save standby power.
-        Switch keepaliveSwitch = new Switch(this);
-        keepaliveSwitch.setText(R.string.audio_keepalive_switch);
-        keepaliveSwitch.setTextSize(14);
-        keepaliveSwitch.setPadding(0, dp(16), 0, 0);
-        keepaliveSwitch.setChecked(prefs.getBoolean(KEY_AUDIO_KEEPALIVE, false));
-        keepaliveSwitch.setOnCheckedChangeListener((v, checked) ->
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_AUDIO_KEEPALIVE, checked).apply());
-        root.addView(keepaliveSwitch);
-
-        TextView keepaliveHint = new TextView(this);
-        keepaliveHint.setText(R.string.audio_keepalive_hint);
-        keepaliveHint.setTextSize(12);
-        keepaliveHint.setTextColor(Color.GRAY);
-        keepaliveHint.setPadding(0, dp(4), 0, 0);
-        root.addView(keepaliveHint);
-
-        // Audio latency presets, separately for the speaker (playback) and microphone
-        // (capture) paths. The chosen buffer is forwarded to the producer's PipeWire
-        // nodes; smaller = lower latency but more risk of audio glitches.
-        TextView latTitle = new TextView(this);
-        latTitle.setText(R.string.audio_latency_title);
-        latTitle.setTextSize(15);
-        latTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        latTitle.setPadding(0, dp(20), 0, 0);
-        root.addView(latTitle);
-
-        root.addView(makeLatencySpinner(getString(R.string.latency_speaker_label),
-                                        KEY_SPEAKER_LATENCY_MS, prefs));
-        root.addView(makeLatencySpinner(getString(R.string.latency_mic_label),
-                                        KEY_MIC_LATENCY_MS, prefs));
-
-        TextView latHint = new TextView(this);
-        latHint.setText(R.string.latency_hint);
-        latHint.setTextSize(12);
-        latHint.setTextColor(Color.GRAY);
-        latHint.setPadding(0, dp(4), 0, 0);
-        root.addView(latHint);
+        // Initial UI state: reflect saved prefs without firing a redundant SET.
+        fgModeLabel.setEnabled(savedFgEnabled);
+        fgModeHint.setEnabled(savedFgEnabled);
+        fgStopsLabel.setEnabled(savedFgEnabled);
+        fgStops.setEnabled(savedFgEnabled);
     }
 
     private void addResolutionSection(LinearLayout root) {
-    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        final SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        int savedPreset = prefs.getInt(KEY_RES_PRESET, 0);
+        if (savedPreset < 0 || savedPreset > RES_PRESET_CUSTOM) savedPreset = 0;
+        final int[] currentPreset = {savedPreset};
 
-    // Width / height fields. Created first (but added below the preset picker) so
-    // the picker can populate them; their TextWatchers are the single source of
-    // truth that persists custom_width/custom_height.
-    final EditText widthInput = new EditText(this);
-    widthInput.setSingleLine(true);
-    widthInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    widthInput.setHint(R.string.width_hint);
-    widthInput.setText(String.valueOf(prefs.getInt("custom_width", 0)));
-    widthInput.addTextChangedListener(new TextWatcher() {
-        public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-        public void onTextChanged(CharSequence s, int a, int b, int c) {}
-        public void afterTextChanged(Editable s) {
-            try {
-                int w = Integer.parseInt(s.toString().trim());
-                prefs.edit().putInt("custom_width", w).apply();
-            } catch (NumberFormatException e) {}
-        }
-    });
+        // Width / height fields. Created first (but added below the preset picker)
+        // so the picker can populate them; their TextWatchers persist
+        // custom_width/custom_height, which MainActivity hands to the native
+        // transport and pushes to the bridge as its "resolution" setting.
+        final EditText widthInput = new EditText(this);
+        widthInput.setSingleLine(true);
+        widthInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        widthInput.setHint(R.string.width_hint);
+        widthInput.setText(String.valueOf(prefs.getInt("custom_width", 0)));
+        widthInput.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable s) {
+                try {
+                    int w = Integer.parseInt(s.toString().trim());
+                    prefs.edit().putInt("custom_width", w).apply();
+                } catch (NumberFormatException e) {}
+            }
+        });
 
-    final EditText heightInput = new EditText(this);
-    heightInput.setSingleLine(true);
-    heightInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    heightInput.setHint(R.string.height_hint);
-    heightInput.setText(String.valueOf(prefs.getInt("custom_height", 0)));
-    heightInput.addTextChangedListener(new TextWatcher() {
-        public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-        public void onTextChanged(CharSequence s, int a, int b, int c) {}
-        public void afterTextChanged(Editable s) {
-            try {
-                int h = Integer.parseInt(s.toString().trim());
-                prefs.edit().putInt("custom_height", h).apply();
-            } catch (NumberFormatException e) {}
-        }
-    });
+        final EditText heightInput = new EditText(this);
+        heightInput.setSingleLine(true);
+        heightInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        heightInput.setHint(R.string.height_hint);
+        heightInput.setText(String.valueOf(prefs.getInt("custom_height", 0)));
+        heightInput.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable s) {
+                try {
+                    int h = Integer.parseInt(s.toString().trim());
+                    prefs.edit().putInt("custom_height", h).apply();
+                } catch (NumberFormatException e) {}
+            }
+        });
 
-    // Preset picker: fills width/height (which persist via their watchers). Index
-    // 0 is a no-op placeholder so the Spinner's initial auto-selection and manual
-    // edits leave the fields untouched.
-    Spinner presetSpinner = new Spinner(this);
-    presetSpinner.setAdapter(new ArrayAdapter<>(this,
-        android.R.layout.simple_spinner_dropdown_item,
-        getResources().getStringArray(R.array.res_preset_labels)));
-    presetSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-        @Override
-        public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
-            int[] wh = resolvePreset(pos);
-            if (wh == null) return;
-            widthInput.setText(String.valueOf(wh[0]));
-            heightInput.setText(String.valueOf(wh[1]));
-        }
-        @Override
-        public void onNothingSelected(AdapterView<?> parent) {}
-    });
-    root.addView(presetSpinner);
+        final LinearLayout customFields = new LinearLayout(this);
+        customFields.setOrientation(LinearLayout.VERTICAL);
+        customFields.addView(widthInput);
+        customFields.addView(heightInput);
+        customFields.setVisibility(currentPreset[0] == RES_PRESET_CUSTOM
+                ? View.VISIBLE : View.GONE);
 
-    root.addView(widthInput);
-    root.addView(heightInput);
+        // Custom sizes are pushed when the field loses focus, not on every digit,
+        // so a typed resolution is not sent four times.
+        final View.OnFocusChangeListener resolutionFocus = (v, hasFocus) -> {
+            if (!hasFocus && currentPreset[0] == RES_PRESET_CUSTOM)
+                pushResolution(dimensionOf(widthInput), dimensionOf(heightInput));
+        };
+        widthInput.setOnFocusChangeListener(resolutionFocus);
+        heightInput.setOnFocusChangeListener(resolutionFocus);
 
-    TextView hint = new TextView(this);
-    hint.setText(R.string.resolution_hint);
-    hint.setTextSize(12);
-    hint.setTextColor(Color.GRAY);
-    hint.setPadding(0, dp(4), 0, 0);
-    root.addView(hint);
+        // Preset picker. Selecting a preset fills the width/height fields (0×0
+        // for Auto) and pushes the resulting "resolution" setting to the bridge.
+        final Spinner presetSpinner = new Spinner(this);
+        presetSpinner.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item,
+                getResources().getStringArray(R.array.res_preset_labels)));
+        presetSpinner.setSelection(savedPreset);
+        root.addView(presetSpinner);
+        root.addView(customFields);
 
-    Switch autoStretchSwitch = new Switch(this);
-    autoStretchSwitch.setText(R.string.auto_stretch_switch);
-    autoStretchSwitch.setTextSize(14);
-    autoStretchSwitch.setPadding(0, dp(16), 0, 0);
-    autoStretchSwitch.setChecked(prefs.getBoolean("auto_stretch", true));
-    autoStretchSwitch.setOnCheckedChangeListener((v, checked) ->
-        prefs.edit().putBoolean("auto_stretch", checked).apply());
-    root.addView(autoStretchSwitch);
+        final boolean[] firstPresetSelection = {true};
+        presetSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
+                if (firstPresetSelection[0]) { firstPresetSelection[0] = false; return; }
+                prefs.edit().putInt(KEY_RES_PRESET, pos).apply();
+                currentPreset[0] = pos;
+                if (pos == RES_PRESET_CUSTOM) {
+                    customFields.setVisibility(View.VISIBLE);
+                    pushResolution(dimensionOf(widthInput), dimensionOf(heightInput));
+                    return;
+                }
+                customFields.setVisibility(View.GONE);
+                int[] wh = resolvePreset(pos);
+                if (wh == null) return;
+                widthInput.setText(String.valueOf(wh[0]));
+                heightInput.setText(String.valueOf(wh[1]));
+                pushResolution(wh[0], wh[1]);
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
 
-    TextView autoStretchHint = new TextView(this);
-    autoStretchHint.setText(R.string.auto_stretch_hint);
-    autoStretchHint.setTextSize(12);
-    autoStretchHint.setTextColor(Color.GRAY);
-    autoStretchHint.setPadding(0, dp(4), 0, 0);
-    root.addView(autoStretchHint);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.resolution_hint);
+        hint.setTextSize(12);
+        hint.setTextColor(Color.GRAY);
+        hint.setPadding(0, dp(4), 0, 0);
+        root.addView(hint);
+
+        TextView restartNote = new TextView(this);
+        restartNote.setText(R.string.resolution_restart_note);
+        restartNote.setTextSize(12);
+        restartNote.setTextColor(0xFFB26A00);
+        restartNote.setPadding(0, dp(4), 0, 0);
+        root.addView(restartNote);
+
+        Switch autoStretchSwitch = new Switch(this);
+        autoStretchSwitch.setText(R.string.auto_stretch_switch);
+        autoStretchSwitch.setTextSize(14);
+        autoStretchSwitch.setPadding(0, dp(16), 0, 0);
+        autoStretchSwitch.setChecked(prefs.getBoolean("auto_stretch", true));
+        autoStretchSwitch.setOnCheckedChangeListener((v, checked) ->
+                prefs.edit().putBoolean("auto_stretch", checked).apply());
+        root.addView(autoStretchSwitch);
+
+        TextView autoStretchHint = new TextView(this);
+        autoStretchHint.setText(R.string.auto_stretch_hint);
+        autoStretchHint.setTextSize(12);
+        autoStretchHint.setTextColor(Color.GRAY);
+        autoStretchHint.setPadding(0, dp(4), 0, 0);
+        root.addView(autoStretchHint);
     }
 
-    // Maps a res_preset_labels index to {width, height}, or null for the index-0
-    // placeholder. "Screen ×" presets are derived from the live panel size.
+    /** Reads a numeric EditText value, returning 0 when it is empty/invalid. */
+    private static int dimensionOf(EditText input) {
+        try {
+            return Integer.parseInt(input.getText().toString().trim());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Pushes the encoded resolution to the bridge and reports errors. */
+    private void pushResolution(int width, int height) {
+        final String spec = RemoteControl.resolutionSpec(width, height);
+        remoteSet("resolution", spec, false, result -> {
+            if (result != null && !result.ok)
+                Toast.makeText(this, getString(R.string.remote_error, result.describe()),
+                        Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    /**
+     * Maps a res_preset_labels index to {width, height}, or null for the
+     * "Custom" entry (which keeps whatever the fields already hold). "Screen ×"
+     * presets are derived from the live panel size, landscape-normalised.
+     */
     private int[] resolvePreset(int pos) {
         switch (pos) {
-            case 1: return new int[]{0, 0};
-            case 2: return new int[]{3840, 2160};
-            case 3: return new int[]{2560, 1440};
-            case 4: return new int[]{1920, 1080};
-            case 5: return new int[]{1280, 720};
-            case 6: return new int[]{854, 480};
-            case 7: return scaleScreen(1.0f);
-            case 8: return scaleScreen(0.8f);
-            case 9: return scaleScreen(0.75f);
-            case 10: return scaleScreen(0.5f);
-            case 11: return scaleScreen(0.25f);
+            case 0: return new int[]{0, 0};              // Auto (follow device)
+            case 1: return scaleScreen(0.25f);
+            case 2: return scaleScreen(0.5f);
+            case 3: return scaleScreen(0.75f);
+            case 4: return scaleScreen(1.0f);
+            case 5: return new int[]{854, 480};          // 480p
+            case 6: return new int[]{1280, 720};         // 720p
+            case 7: return new int[]{1920, 1080};        // 1080p
+            case 8: return new int[]{2560, 1440};        // 2K
+            case 9: return new int[]{3840, 2160};        // 4K
+            case 10: return null;                        // Custom
             default: return null;
         }
     }
@@ -2040,42 +2283,6 @@ public class SettingsActivity extends Activity {
         int w = Math.round(longSide * f) & ~1;
         int h = Math.round(shortSide * f) & ~1;
         return new int[]{w, h};
-    }
-
-    /* A labelled latency picker that persists the selected preset (ms) under `key`. */
-    private View makeLatencySpinner(String label, final String key, SharedPreferences prefs) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(12), 0, 0);
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(14);
-        box.addView(tv);
-
-        Spinner sp = new Spinner(this);
-        sp.setAdapter(new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_dropdown_item,
-            getResources().getStringArray(R.array.latency_labels)));
-
-        int cur = prefs.getInt(key, 0);
-        int idx = 0;
-        for (int i = 0; i < LATENCY_MS.length; i++) {
-            if (LATENCY_MS[i] == cur) { idx = i; break; }
-        }
-        sp.setSelection(idx);
-
-        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putInt(key, LATENCY_MS[pos]).apply();
-            }
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        box.addView(sp);
-        return box;
     }
 
     /** Stop whichever row is counting down, leaving its binding untouched. */
