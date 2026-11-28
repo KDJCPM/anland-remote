@@ -128,7 +128,16 @@ Bridge::Bridge(Config config)
       pipeline_(config_.sock_path, encoder_),
       udp_(config_.udp_port),
       tcp_(config_.alre_ip, config_.alre_port,
-           [this](const TcpRequest& request) { return handle_tcp_request(request); }) {}
+           [this](const TcpRequest& request) { return handle_tcp_request(request); },
+           [this](uint32_t action, int32_t keycode) {
+               struct alr_key_event event{};
+               event.action = action;
+               event.keycode = keycode;
+               on_key_event(event);
+           },
+           [this](const std::string& utf8) {
+               on_text_input(std::vector<uint8_t>(utf8.begin(), utf8.end()));
+           }) {}
 
 Bridge::~Bridge() { shutdown(); }
 

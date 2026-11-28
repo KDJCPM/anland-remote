@@ -54,9 +54,12 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <netdb.h>
+#include <poll.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -107,6 +110,11 @@
 
 /* Input batching (UI thread -> input thread). */
 #define INPUT_QUEUE_CAP            256
+
+/* Keyboard/text input is a fire-and-forget TCP stream on the bridge's ALR1
+ * control port (newline "KB <action> <code>" / "TX <utf8-hex>"). */
+#define TCP_LINE_MAX               512
+#define TCP_QUEUE_CAP              256
 
 /* Event queue (network/decode threads -> JNI thread). */
 #define EVENT_QUEUE_CAP            64
@@ -204,10 +212,12 @@ struct remote_state {
     pthread_t th_decode;
     pthread_t th_input;
     pthread_t th_event;
+    pthread_t th_tcp;
     bool th_quic_started;
     bool th_decode_started;
     bool th_input_started;
     bool th_event_started;
+    bool th_tcp_started;
 
     /* configuration, set by nativeConfigure / setters before nativeStart */
     pthread_mutex_t cfg_lock;
@@ -282,6 +292,14 @@ struct remote_state {
     struct stream_ref ctrl_ref;
     struct stream_ref key_ref;
     struct stream_ref vid_ref;
+
+    /* keyboard/text TCP transport */
+    pthread_mutex_t tcp_lock;
+    int tcp_fd;
+    char tcp_q[TCP_QUEUE_CAP][TCP_LINE_MAX];
+    int tcp_head;
+    int tcp_tail;
+    int tcp_count;
 
     /* input UDP: address resolution state and queued event batches */
     pthread_mutex_t input_lock;
@@ -3009,8 +3027,213 @@ static void free_media_state(struct remote_state *s)
     pthread_mutex_unlock(&s->media_lock);
 }
 
+/* ------------------------------------------------------------------ */
+/* Keyboard/text TCP transport.                                        */
+/*                                                                     */
+/* Keyboard events are fire-and-forget lines on a persistent TCP       */
+/* connection to the bridge's ALR1 port:                               */
+/*   KB <action> <evdev-keycode>\n                                     */
+/*   TX <utf8-bytes-as-hex>\n                                          */
+/* The bridge answers nothing on this connection.  A dedicated thread  */
+/* owns the socket and reconnects with a small bounded queue.          */
+/* ------------------------------------------------------------------ */
+
+static void tcp_close_locked(struct remote_state *s)
+{
+    if (s->tcp_fd >= 0) {
+        close(s->tcp_fd);
+        s->tcp_fd = -1;
+    }
+}
+
+static void tcp_queue_line(struct remote_state *s, const char *line, size_t len)
+{
+    if (!line || len == 0 || len >= TCP_LINE_MAX)
+        return;
+    pthread_mutex_lock(&s->tcp_lock);
+    if (s->tcp_count == TCP_QUEUE_CAP) {
+        s->tcp_head = (s->tcp_head + 1) % TCP_QUEUE_CAP;
+        s->tcp_count--;
+    }
+    char *dst = s->tcp_q[s->tcp_tail];
+    memcpy(dst, line, len);
+    dst[len] = '\0';
+    s->tcp_tail = (s->tcp_tail + 1) % TCP_QUEUE_CAP;
+    s->tcp_count++;
+    pthread_mutex_unlock(&s->tcp_lock);
+}
+
+static int tcp_connect_endpoint(const char *host, uint16_t port)
+{
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    char port_text[8];
+    snprintf(port_text, sizeof(port_text), "%u", (unsigned)port);
+    struct addrinfo *result = NULL;
+    if (getaddrinfo(host, port_text, &hints, &result) != 0 || !result)
+        return -1;
+
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        freeaddrinfo(result);
+        return -1;
+    }
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    int rc = connect(fd, result->ai_addr, result->ai_addrlen);
+    if (rc != 0 && errno != EINPROGRESS) {
+        freeaddrinfo(result);
+        close(fd);
+        return -1;
+    }
+    if (rc != 0) {
+        struct pollfd pfd = { .fd = fd, .events = POLLOUT, .revents = 0 };
+        if (poll(&pfd, 1, 1500) <= 0) {
+            freeaddrinfo(result);
+            close(fd);
+            return -1;
+        }
+        int so_error = 0;
+        socklen_t len = sizeof(so_error);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &len) != 0 ||
+            so_error != 0) {
+            freeaddrinfo(result);
+            close(fd);
+            return -1;
+        }
+    }
+    freeaddrinfo(result);
+    fcntl(fd, F_SETFL, flags);
+    int one = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    return fd;
+}
+
+static bool tcp_send_all(int fd, const char *data, size_t len)
+{
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, data + sent, len - sent, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        sent += (size_t)n;
+    }
+    return true;
+}
+
+static void *tcp_thread_func(void *arg)
+{
+    struct remote_state *s = (struct remote_state *)arg;
+    pthread_setname_np(pthread_self(), "alr-kbd-tcp");
+    char host[REMOTE_MAX_HOST + 1];
+    char line[TCP_LINE_MAX];
+    uint16_t port = 0;
+
+    while (atomic_load(&s->running)) {
+        if (s->tcp_fd < 0) {
+            pthread_mutex_lock(&s->cfg_lock);
+            strncpy(host, s->host, sizeof(host) - 1);
+            host[sizeof(host) - 1] = '\0';
+            port = s->port;
+            pthread_mutex_unlock(&s->cfg_lock);
+            if (host[0] == '\0' || port == 0) {
+                usleep(200 * 1000);
+                continue;
+            }
+            int fd = tcp_connect_endpoint(host, (uint16_t)port);
+            if (fd < 0) {
+                usleep(400 * 1000);
+                continue;
+            }
+            s->tcp_fd = fd;
+            LOGI("keyboard TCP connected to %s:%u", host, (unsigned)port);
+        }
+
+        bool sent_line = false;
+        pthread_mutex_lock(&s->tcp_lock);
+        if (s->tcp_count > 0) {
+            memcpy(line, s->tcp_q[s->tcp_head], TCP_LINE_MAX);
+            s->tcp_head = (s->tcp_head + 1) % TCP_QUEUE_CAP;
+            s->tcp_count--;
+            sent_line = true;
+        }
+        pthread_mutex_unlock(&s->tcp_lock);
+
+        if (sent_line) {
+            if (!tcp_send_all(s->tcp_fd, line, strlen(line))) {
+                LOGE("keyboard TCP send failed; reconnecting");
+                close(s->tcp_fd);
+                s->tcp_fd = -1;
+                usleep(200 * 1000);
+            }
+            continue;
+        }
+
+        struct pollfd pfd = { .fd = s->tcp_fd, .events = POLLIN, .revents = 0 };
+        int pr = poll(&pfd, 1, 20);
+        if (pr < 0 && errno != EINTR) {
+            close(s->tcp_fd);
+            s->tcp_fd = -1;
+            continue;
+        }
+        if (pr > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            close(s->tcp_fd);
+            s->tcp_fd = -1;
+            continue;
+        }
+        if (pr > 0 && (pfd.revents & POLLIN)) {
+            char discard[256];
+            while (recv(s->tcp_fd, discard, sizeof(discard), MSG_DONTWAIT) > 0) {}
+        }
+    }
+    if (s->tcp_fd >= 0) {
+        close(s->tcp_fd);
+        s->tcp_fd = -1;
+    }
+    return NULL;
+}
+
+static void tcp_key_send(struct remote_state *s, int action, int keycode)
+{
+    char line[64];
+    int len = snprintf(line, sizeof(line), "KB %d %d\n", action, keycode);
+    if (len > 0)
+        tcp_queue_line(s, line, (size_t)len);
+}
+
+static void tcp_text_send(struct remote_state *s, const uint8_t *data, size_t len)
+{
+    static const char hex[] = "0123456789abcdef";
+    const size_t chunk = 200; /* 400 hex chars + prefix fits one line */
+    for (size_t offset = 0; offset < len; offset += chunk) {
+        size_t part = len - offset;
+        if (part > chunk) part = chunk;
+        char line[TCP_LINE_MAX];
+        size_t pos = 0;
+        line[pos++] = 'T';
+        line[pos++] = 'X';
+        line[pos++] = ' ';
+        for (size_t i = 0; i < part; i++) {
+            uint8_t byte = data[offset + i];
+            line[pos++] = hex[byte >> 4];
+            line[pos++] = hex[byte & 0x0f];
+        }
+        line[pos++] = '\n';
+        tcp_queue_line(s, line, pos);
+    }
+}
+
 static void join_threads(struct remote_state *s)
 {
+    if (s->th_tcp_started) {
+        pthread_join(s->th_tcp, NULL);
+        s->th_tcp_started = false;
+    }
     if (s->th_quic_started) {
         pthread_join(s->th_quic, NULL);
         s->th_quic_started = false;
@@ -3232,6 +3455,13 @@ static bool remote_start(JNIEnv *env, struct remote_state *s, jobject surface,
     s->dec_need_flush = false;
     pthread_mutex_unlock(&s->decode_lock);
 
+    pthread_mutex_lock(&s->tcp_lock);
+    s->tcp_fd = -1;
+    s->tcp_head = 0;
+    s->tcp_tail = 0;
+    s->tcp_count = 0;
+    pthread_mutex_unlock(&s->tcp_lock);
+
     pthread_mutex_lock(&s->event_lock);
     s->fallback_notified = false;
     pthread_mutex_unlock(&s->event_lock);
@@ -3249,6 +3479,12 @@ static bool remote_start(JNIEnv *env, struct remote_state *s, jobject surface,
         s->th_event_started = true;
     } else {
         LOGE("failed to create event thread");
+        goto fail;
+    }
+    if (pthread_create(&s->th_tcp, NULL, tcp_thread_func, s) == 0) {
+        s->th_tcp_started = true;
+    } else {
+        LOGE("failed to create keyboard TCP thread");
         goto fail;
     }
     if (pthread_create(&s->th_input, NULL, input_thread_func, s) == 0) {
@@ -3307,6 +3543,8 @@ Java_com_anland_consumer_Native_nativeCreate(JNIEnv *env, jclass clazz)
     pthread_cond_init(&s->decode_cond, NULL);
     pthread_mutex_init(&s->event_lock, NULL);
     pthread_cond_init(&s->event_cond, NULL);
+    pthread_mutex_init(&s->tcp_lock, NULL);
+    s->tcp_fd = -1;
 
     atomic_init(&s->running, false);
     atomic_init(&s->session_ready, false);
@@ -3360,6 +3598,7 @@ Java_com_anland_consumer_Native_nativeDestroy(JNIEnv *env, jclass clazz,
     pthread_cond_destroy(&s->input_cond);
     pthread_mutex_destroy(&s->send_lock);
     pthread_mutex_destroy(&s->quic_lock);
+    pthread_mutex_destroy(&s->tcp_lock);
     pthread_cond_destroy(&s->quic_cond);
     pthread_mutex_destroy(&s->media_lock);
     pthread_mutex_destroy(&s->cfg_lock);
@@ -3632,12 +3871,8 @@ Java_com_anland_consumer_Native_nativeSendKey(JNIEnv *env, jclass clazz,
     struct remote_state *s = STATE(handle);
     if (!s || action < 0 || action > 2)
         return;
-    /* Keyboard is reliable and lives on the QUIC keyboard stream only. */
-    struct alr_key_event ke;
-    memset(&ke, 0, sizeof(ke));
-    ke.action = (uint32_t)action;
-    ke.keycode = (int32_t)keycode;
-    keyboard_send(s, ALR_MSG_KEY_EVENT, &ke, sizeof(ke));
+    /* Keyboard events use the TCP control transport (see tcp_key_send). */
+    tcp_key_send(s, action, keycode);
 }
 
 JNIEXPORT void JNICALL
@@ -3800,7 +4035,7 @@ Java_com_anland_consumer_Native_nativeSendTextInput(JNIEnv *env, jclass clazz,
     if (!buf)
         return;
     (*env)->GetByteArrayRegion(env, data, 0, len, (jbyte *)buf);
-    keyboard_send(s, ALR_MSG_TEXT_INPUT, buf, (size_t)len);
+    tcp_text_send(s, buf, (size_t)len);
     free(buf);
 }
 

@@ -37,8 +37,14 @@ class TcpControl {
 public:
     /* Returns one response line (without the trailing newline). */
     using Handler = std::function<std::string(const TcpRequest& request)>;
+    /* Low-latency keyboard input uses the same TCP listener but a separate
+     * connection mode: newline-delimited "KB <action> <keycode>" and
+     * "TX <utf8-hex>" lines.  These are fire-and-forget (no response). */
+    using KeyHandler = std::function<void(uint32_t action, int32_t keycode)>;
+    using TextHandler = std::function<void(const std::string& utf8)>;
 
-    TcpControl(std::string ip, uint16_t port, Handler handler);
+    TcpControl(std::string ip, uint16_t port, Handler handler,
+               KeyHandler key_handler = {}, TextHandler text_handler = {});
     ~TcpControl();
 
     TcpControl(const TcpControl&) = delete;
@@ -63,6 +69,8 @@ private:
     std::string ip_;
     uint16_t port_;
     Handler handler_;
+    KeyHandler key_handler_;
+    TextHandler text_handler_;
     int listen_fd_ = -1;
     std::atomic<bool> stop_{false};
     std::thread accept_thread_;

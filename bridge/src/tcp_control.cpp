@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 
 #include "anland_remote_protocol.h"
@@ -55,10 +56,39 @@ bool send_all(int fd, const void* data, size_t size) {
 
 }  // namespace
 
-TcpControl::TcpControl(std::string ip, uint16_t port, Handler handler)
-    : ip_(std::move(ip)), port_(port), handler_(std::move(handler)) {}
+TcpControl::TcpControl(std::string ip, uint16_t port, Handler handler,
+                       KeyHandler key_handler, TextHandler text_handler)
+    : ip_(std::move(ip)),
+      port_(port),
+      handler_(std::move(handler)),
+      key_handler_(std::move(key_handler)),
+      text_handler_(std::move(text_handler)) {}
 
 TcpControl::~TcpControl() { stop(); }
+
+namespace {
+
+int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool decode_hex(const std::string& text, std::string& out) {
+    if ((text.size() & 1u) != 0 || text.size() > 800) return false;
+    out.clear();
+    out.reserve(text.size() / 2);
+    for (size_t i = 0; i < text.size(); i += 2) {
+        const int hi = hex_nibble(text[i]);
+        const int lo = hex_nibble(text[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out.push_back(static_cast<char>((hi << 4) | lo));
+    }
+    return true;
+}
+
+}  // namespace
 
 bool TcpControl::parse_request(const std::string& line, TcpRequest& request,
                                std::string& error) {
@@ -282,7 +312,28 @@ void TcpControl::serve_client(int client_fd,
                 running = false;
                 break;
             }
-            if (trim(line).empty()) continue;
+            const std::string keyboard_line = trim(line);
+            if (keyboard_line.empty()) continue;
+            if (keyboard_line.compare(0, 3, "KB ") == 0 ||
+                keyboard_line.compare(0, 3, "KB\t") == 0) {
+                unsigned action = 0;
+                int keycode = -1;
+                if (std::sscanf(keyboard_line.c_str(), "KB %u %d", &action,
+                                &keycode) == 2 &&
+                    action <= 2 && key_handler_) {
+                    key_handler_(action, keycode);
+                }
+                continue; /* fire and forget: no response */
+            }
+            if (keyboard_line.compare(0, 3, "TX ") == 0 ||
+                keyboard_line.compare(0, 3, "TX\t") == 0) {
+                std::string utf8;
+                if (decode_hex(keyboard_line.substr(3), utf8) &&
+                    !utf8.empty() && text_handler_) {
+                    text_handler_(utf8);
+                }
+                continue; /* fire and forget: no response */
+            }
             TcpRequest request;
             std::string error;
             std::string response;
