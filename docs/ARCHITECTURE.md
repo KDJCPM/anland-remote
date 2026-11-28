@@ -72,8 +72,9 @@ daemon, compositor backend, and existing Anland setup unchanged.
   FRAME (types 13–16) so pressure and tilt survive; pen input is never
   downgraded to touch. Bare UDP keeps latency minimal and avoids QUIC
   head-of-line blocking for `move` events.
-* **Keyboard, text, clipboard** → QUIC reliable bidirectional stream. Lossless
-  delivery matters for key transitions and clipboard text.
+* **Keyboard, text** → persistent TCP connection on the settings port. TCP is
+  lossless, ordered, and independent of the video QUIC stream lifecycle.
+* **Clipboard** → QUIC reliable bidirectional clipboard stream.
 * **Settings / foreground scheduling** → private TCP control channel on the
   same port number as QUIC. The channel is not part of Anland v3 and is
   implemented by the bridge. Foreground scheduling is executed on the bridge

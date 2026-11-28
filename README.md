@@ -6,7 +6,8 @@ Linux host and a **Android 12+ client** derived from the Anland consumer app.
 
 - `bridge/` — `anland-re`, an Anland v3 Consumer that captures the composited
   desktop from its dmabufs, encodes it, and serves QUIC (control / video /
-  keyboard), bare UDP (touch) and TCP (settings / foreground scheduling).
+  keyboard text), bare UDP (touch) and TCP (settings / keyboard / foreground
+  scheduling).
   It also hosts the Anland `display_daemon` rendezvous logic in-process when
   no external daemon is listening on `--sock`, so one binary is enough.
 - `android/` — the Android application, based on the Anland consumer template.

@@ -93,12 +93,26 @@ A tablet sample is atomic: `TOOL`, `POSITION`, `TILT`, `FRAME` (types 13–16)
 must be sent in one UDP packet so pressure/tilt cannot be reordered or mixed
 with touch. Tablet events must never be translated into touch events.
 
-### 5.2 Keyboard / text / clipboard — QUIC reliable bidirectional stream
+### 5.2 Keyboard / text — TCP; clipboard — QUIC
 
-`KEY_EVENT` payload is `struct alr_key_event`. Key codes use the Anland v3
-convention: **Linux evdev keycodes**, mapped by the app before transmission.
-`TEXT_INPUT` and `CLIPBOARD_SET` payloads are UTF-8. The bridge pushes desktop
-clipboard updates as `CLIPBOARD_DATA` in the reverse direction.
+Keyboard and text input use a persistent TCP connection on the `alre` port
+(the same listener as the settings protocol), with newline-delimited
+fire-and-forget commands:
+
+```
+KB <action> <evdev-keycode>\n
+TX <utf8-bytes-as-lowercase-hex>\n
+```
+
+The bridge does not reply on this connection. `action` is 0 (down), 1 (up) or
+2 (move); key codes use the Anland v3 convention: **Linux evdev keycodes**,
+mapped by the app before transmission. Text is chunked so each line stays below
+`ALR_TCP_MAX_LINE`; hex avoids escaping UTF-8/newlines. The Android client keeps
+one connection open with a small bounded queue and reconnects on failure.
+
+Clipboard stays on the QUIC bidirectional clipboard stream: `CLIPBOARD_SET`
+payload is UTF-8, and the bridge pushes desktop clipboard updates as
+`CLIPBOARD_DATA` in the reverse direction.
 
 ## 6. Settings and foreground scheduling — TCP
 
@@ -126,6 +140,10 @@ Commands:
 
 The TCP listener is deliberately decoupled from Anland v3: it is a private
 control extension of the bridge and is not visible to the compositor.
+
+Keyboard input is intentionally **not** carried on QUIC: TCP gives a lossless,
+ordered, low-overhead path without head-of-line blocking video, and avoids the
+QUIC stream lifecycle/classification path.
 
 Foreground scheduling is implemented **on the bridge host**. The bridge consumes
 Anland v3 `OUTPUT_TYPE_SCHEDULING` events and moves the reported PID (or its

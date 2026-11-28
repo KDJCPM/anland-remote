@@ -23,7 +23,7 @@ implementation.
 | Touch over bare UDP incl. move | `bridge/src/udp_input.*`, `native_remote.c` | no retransmission, low latency |
 | Control/picture over QUIC | `bridge/src/quic_server.*` | control stream + video streams/datagrams |
 | Settings needing bridge interaction over TCP | `RemoteControl.java` | same port number as QUIC, private protocol |
-| Keyboard over QUIC reliable bidirectional stream | keyboard stream | key/text/clipboard both directions |
+| Keyboard over TCP | persistent TCP connection | key/text/clipboard both directions |
 | Non-key frames over QUIC datagrams | datagram fragmenter/reassembler | keyframe request on gap |
 | Keyframes + HDR metadata over QUIC reliable video stream | server-initiated uni stream | config before first keyframe |
 | Pen/tablet events 13–16 | UDP packet, atomic sample | never mixed with touch |
