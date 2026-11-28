@@ -58,15 +58,11 @@ struct PipelineConfig {
  *   5  HAL_PIXEL_FORMAT_BGRA_8888      -> DRM_FORMAT_ARGB8888 (memory B,G,R,A)
  *   43 HAL_PIXEL_FORMAT_RGBA_1010102   -> DRM_FORMAT_ABGR2101010 (R in low bits)
  *
- * We allocate our GBM buffers in DRM_FORMAT_XRGB8888 / XRGB2101010 (see
- * gbm_device.cpp), i.e. B in the low bits for 8-bit and for 10-bit. For SDR the
- * storage order of HAL 5 (B,G,R,A) matches XRGB8888's (B,G,R,X), so HAL 5 is
- * the only 8-bit variant that gives KWin/niri the correct colour order.
- * For HDR the only HDR format Anland producers accept is HAL 43, whose ABGR
- * storage puts R in the low 10 bits; the encoder therefore reads the mapped BO
- * with the ffmpeg `x2bgr10le` pack layout (R low) even though the BO was
- * requested as XRGB2101010. Both write and read agree on the bit layout the
- * producer actually uses; see capture_pipeline.cpp/encoder.cpp. */
+ * We allocate our GBM buffers in DRM_FORMAT_XRGB8888 / DRM_FORMAT_ABGR2101010
+ * (see gbm_device.cpp): SDR matches HAL 5's B,G,R,A byte order, and the 10-bit
+ * fourcc matches HAL 43's ABGR/R-low storage.  The encoder reads the mapped BO
+ * with ffmpeg `x2bgr10le` (R low) for HDR and `bgra` for SDR, matching what the
+ * producer writes; see capture_pipeline.cpp/encoder.cpp. */
 constexpr uint32_t kAnlandFormatBgra8888 = 5;
 constexpr uint32_t kAnlandFormatRgba1010102 = 43;
 

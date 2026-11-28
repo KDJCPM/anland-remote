@@ -937,8 +937,10 @@ static void decode_reset_queue(struct remote_state *s)
 /* Video datagram reassembly.                                          */
 /* ------------------------------------------------------------------ */
 
-static void dgram_slot_free(struct dgram_slot *slot)
+static void dgram_slot_free(struct remote_state *s, struct dgram_slot *slot)
 {
+    if (slot->used && slot->frag_count <= s->dgram_frag_total)
+        s->dgram_frag_total -= (int)slot->frag_count;
     if (slot->frags) {
         for (uint16_t i = 0; i < slot->frag_count; i++)
             free(slot->frags[i]);
@@ -951,7 +953,7 @@ static void dgram_slot_free(struct dgram_slot *slot)
 static void dgram_free_all_locked(struct remote_state *s)
 {
     for (int i = 0; i < DGRAM_MAX_FRAMES; i++)
-        dgram_slot_free(&s->dgram[i]);
+        dgram_slot_free(s, &s->dgram[i]);
     s->dgram_frag_total = 0;
 }
 
@@ -995,7 +997,7 @@ static struct dgram_slot *dgram_alloc_slot_locked(struct remote_state *s,
     slot->frags = (uint8_t **)calloc(frag_count, sizeof(uint8_t *));
     slot->frag_lens = (uint16_t *)calloc(frag_count, sizeof(uint16_t));
     if (!slot->frags || !slot->frag_lens) {
-        dgram_slot_free(slot);
+        dgram_slot_free(s, slot);
         return NULL;
     }
     slot->used = true;
@@ -1043,7 +1045,7 @@ static bool dgram_drain_locked(struct remote_state *s)
         if (!next || !next->complete)
             return true;
         bool ok = dgram_deliver_locked(s, next);
-        dgram_slot_free(next);
+        dgram_slot_free(s, next);
         s->dg_next_seq++;
         if (!ok)
             return false;
@@ -1122,7 +1124,7 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
         }
     } else if (slot->frame_size != h.frame_size ||
                slot->frag_count != h.frag_count) {
-        dgram_slot_free(slot);
+        dgram_slot_free(s, slot);
         need_keyframe = true;
         goto out;
     }
@@ -1144,7 +1146,7 @@ static void dgram_handle(struct remote_state *s, const uint8_t *data, size_t len
     slot->got_bytes += plen;
     if (slot->got_count == slot->frag_count) {
         if (slot->got_bytes != slot->frame_size) {
-            dgram_slot_free(slot);
+            dgram_slot_free(s, slot);
             need_keyframe = true;
             goto out;
         }
@@ -1184,8 +1186,11 @@ out:
         s->dg_discard = true;
     }
     pthread_mutex_unlock(&s->dgram_lock);
-    if (need_keyframe)
-        request_keyframe(s, false);
+    /* Do not turn a lost datagram into an encoder restart.  The bridge emits a
+     * natural IDR every 30 frames; wait for that anchor instead.  (KEYFRAME_REQ
+     * is reserved for reliable-stream/decoder failures, where a restart is the
+     * only recovery.) */
+    (void)need_keyframe;
 }
 
 /* Reset the datagram state from the reliable keyframe: it is the new anchor.
@@ -1199,7 +1204,7 @@ static bool dgram_anchor_keyframe_locked(struct remote_state *s, uint64_t seq)
         struct dgram_slot *slot = &s->dgram[i];
         if (!slot->used) continue;
         if ((int32_t)(slot->seq - key_seq) <= 0)
-            dgram_slot_free(slot);
+            dgram_slot_free(s, slot);
     }
     s->dg_started = true;
     s->dg_discard = false;
@@ -2298,7 +2303,7 @@ static void remote_open_streams(struct remote_state *s, HQUIC connection)
         request_disconnect(s, "control stream open failed");
         return;
     }
-    status = api->StreamStart(control, QUIC_STREAM_START_FLAG_NONE);
+    status = api->StreamStart(control, QUIC_STREAM_START_FLAG_IMMEDIATE);
     if (QUIC_FAILED(status)) {
         api->StreamClose(control);
         request_disconnect(s, "control stream start failed");
@@ -2321,7 +2326,7 @@ static void remote_open_streams(struct remote_state *s, HQUIC connection)
         request_disconnect(s, "keyboard stream open failed");
         return;
     }
-    status = api->StreamStart(keyboard, QUIC_STREAM_START_FLAG_NONE);
+    status = api->StreamStart(keyboard, QUIC_STREAM_START_FLAG_IMMEDIATE);
     if (QUIC_FAILED(status)) {
         api->StreamClose(keyboard);
         request_disconnect(s, "keyboard stream start failed");

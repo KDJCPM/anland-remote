@@ -480,7 +480,8 @@ bool Encoder::start_locked(const EncoderConfig& cfg, std::string& error) {
     args.push_back("rawvideo");
     args.push_back("-pix_fmt");
     /* See types.h: Anland HAL 43 maps to DRM_FORMAT_ABGR2101010 (R in the low
-     * 10 bits), so the packed word is X2B10G10R10, i.e. ffmpeg x2bgr10le. */
+     * 10 bits) and the bridge allocates that fourcc, so the packed word is
+     * X2B10G10R10, i.e. ffmpeg x2bgr10le. */
     args.push_back(fixed.hdr ? "x2bgr10le" : "bgra");
     args.push_back("-s");
     args.push_back(std::to_string(fixed.width) + "x" + std::to_string(fixed.height));
@@ -509,7 +510,7 @@ bool Encoder::start_locked(const EncoderConfig& cfg, std::string& error) {
         args.push_back(bufsize);
         args.push_back("-x265-params");
         args.push_back(
-            "aud=1:keyint=60:min-keyint=60:scenecut=0:repeat-headers=1:"
+            "aud=1:keyint=30:min-keyint=30:scenecut=0:repeat-headers=1:"
             "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc");
         args.push_back("-f");
         args.push_back("hevc");
@@ -531,9 +532,9 @@ bool Encoder::start_locked(const EncoderConfig& cfg, std::string& error) {
         args.push_back("-bufsize");
         args.push_back(bufsize);
         args.push_back("-g");
-        args.push_back("60");
+        args.push_back("30");
         args.push_back("-keyint_min");
-        args.push_back("60");
+        args.push_back("30");
         args.push_back("-sc_threshold");
         args.push_back("0");
         args.push_back("-bf");

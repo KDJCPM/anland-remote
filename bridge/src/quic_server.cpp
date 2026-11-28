@@ -552,29 +552,40 @@ void QuicServer::handle_connection_event(ConnCtx* ctx, QUIC_CONNECTION_EVENT* ev
             stream_ctx->handle = stream;
             stream_ctx->conn = ctx;
             stream_ctx->kind = StreamCtx::Kind::Unknown;
-            /* The client opens its two bidirectional streams in protocol order:
-             * control first, keyboard second.  Classifying on stream-open (as
-             * well as on the first frame) lets desktop clipboard updates flow
-             * even when the phone clipboard is empty and the keyboard stream is
-             * still idle.  Unidirectional client streams are not part of v1. */
-            const bool unidirectional =
-                (event->PEER_STREAM_STARTED.Flags &
-                 QUIC_STREAM_OPEN_FLAG_UNIDIRECTIONAL) != 0;
-            if (!unidirectional) {
-                std::lock_guard<std::mutex> lock(api_mutex_);
-                if (control_stream_ == nullptr) {
-                    stream_ctx->kind = StreamCtx::Kind::Control;
-                    control_stream_ = stream_ctx;
-                } else if (keyboard_stream_ == nullptr) {
-                    stream_ctx->kind = StreamCtx::Kind::Keyboard;
-                    keyboard_stream_ = stream_ctx;
-                } else {
-                    logf("QUIC: unexpected third bidirectional client stream");
-                }
-            }
+            /* Install the callback before publishing the stream role, so a
+             * concurrent clipboard send can never target a stream with no
+             * handler yet. */
             api_->SetCallbackHandler(stream,
                                      reinterpret_cast<void*>(&QuicServer::stream_callback),
                                      stream_ctx);
+            {
+                std::lock_guard<std::mutex> lock(api_mutex_);
+                if (connection_ctx_ != ctx) {
+                    logf("QUIC: stream from a non-active connection ignored");
+                    api_->StreamShutdown(stream, QUIC_STREAM_SHUTDOWN_FLAG_ABORT, 0);
+                    break;
+                }
+                /* The client opens its two bidirectional streams in protocol
+                 * order: control first, keyboard second.  Classifying on
+                 * stream-open (as well as on the first frame) lets desktop
+                 * clipboard updates flow even when the phone clipboard is empty
+                 * and the keyboard stream is still idle.  Unidirectional client
+                 * streams are not part of v1. */
+                const bool unidirectional =
+                    (event->PEER_STREAM_STARTED.Flags &
+                     QUIC_STREAM_OPEN_FLAG_UNIDIRECTIONAL) != 0;
+                if (!unidirectional) {
+                    if (control_stream_ == nullptr) {
+                        stream_ctx->kind = StreamCtx::Kind::Control;
+                        control_stream_ = stream_ctx;
+                    } else if (keyboard_stream_ == nullptr) {
+                        stream_ctx->kind = StreamCtx::Kind::Keyboard;
+                        keyboard_stream_ = stream_ctx;
+                    } else {
+                        logf("QUIC: unexpected third bidirectional client stream");
+                    }
+                }
+            }
             break;
         }
         case QUIC_CONNECTION_EVENT_STREAMS_AVAILABLE:
@@ -659,9 +670,10 @@ void QuicServer::handle_stream_event(StreamCtx* ctx, QUIC_STREAM_EVENT* event) {
         case QUIC_STREAM_EVENT_SEND_COMPLETE: {
             auto* buffer = static_cast<SendBuf*>(event->SEND_COMPLETE.ClientContext);
             if (buffer != nullptr) {
-                if (buffer->ack_keyframe) {
+                if (buffer->ack_keyframe_id != 0) {
                     std::lock_guard<std::mutex> lock(kf_ack_mutex_);
-                    kf_ack_done_ = true;
+                    if (buffer->ack_keyframe_id > kf_ack_done_id_)
+                        kf_ack_done_id_ = buffer->ack_keyframe_id;
                     kf_ack_cv_.notify_all();
                 }
                 free_send_buffer(buffer);
@@ -850,7 +862,7 @@ void QuicServer::handle_keyboard_frame(StreamCtx* ctx, const struct alr_frame_hd
 bool QuicServer::stream_send_payload(HQUIC stream, uint16_t type, uint32_t flags,
                                      uint64_t seq, int64_t pts_us,
                                      std::vector<uint8_t>&& payload,
-                                     bool ack_on_complete) {
+                                     uint64_t ack_keyframe_id) {
     if (api_ == nullptr || stream == nullptr) return false;
     auto* buffer = new SendBuf();
     std::memset(&buffer->hdr, 0, sizeof(buffer->hdr));
@@ -862,7 +874,7 @@ bool QuicServer::stream_send_payload(HQUIC stream, uint16_t type, uint32_t flags
     buffer->hdr.seq = seq;
     buffer->hdr.pts_us = pts_us;
     buffer->payload = std::move(payload);
-    buffer->ack_keyframe = ack_on_complete;
+    buffer->ack_keyframe_id = ack_keyframe_id;
     buffer->buffer_count = 1;
     buffer->buffers[0].Length = static_cast<uint32_t>(sizeof(struct alr_frame_hdr));
     buffer->buffers[0].Buffer = reinterpret_cast<uint8_t*>(&buffer->hdr);
@@ -1070,20 +1082,21 @@ void QuicServer::sender_main() {
                     } else if (inflight_stream_bytes_.load() > kMaxVideoBackpressureBytes) {
                         vlogf("QUIC: reliable stream is backed up; dropping keyframe");
                     } else {
+                        uint64_t kf_id = 0;
                         {
                             std::lock_guard<std::mutex> lock(kf_ack_mutex_);
-                            kf_ack_pending_ = true;
-                            kf_ack_done_ = false;
+                            kf_id = ++kf_ack_next_id_;
                         }
                         sent = stream_send_payload(
                             video_stream_->handle, ALR_MSG_VIDEO_FRAME,
                             ALR_VIDEO_FLAG_KEYFRAME | (frame.hdr ? ALR_VIDEO_FLAG_HDR : 0),
-                            frame.seq, frame.pts_us, std::move(frame.data), true);
+                            frame.seq, frame.pts_us, std::move(frame.data), kf_id);
                         if (sent) {
                             std::unique_lock<std::mutex> lock(kf_ack_mutex_);
                             kf_ack_cv_.wait_for(lock, std::chrono::milliseconds(500),
-                                                [this] { return kf_ack_done_; });
-                            kf_ack_pending_ = false;
+                                                [this, kf_id] {
+                                                    return kf_ack_done_id_ >= kf_id;
+                                                });
                         }
                     }
                 }

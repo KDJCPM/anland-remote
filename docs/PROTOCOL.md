@@ -119,7 +119,7 @@ Commands:
 | `STATUS` | — | returns `width`, `height`, `codec`, `hdr`, `fps`, `bitrate`, `frames`, `dropped`, `clients`, `udp_port`, `uptime` |
 | `SET` | `resolution=auto\|WxH`, `hdr=0\|1`, `codec=h264\|hevc`, `bitrate=<kbps>`, `fps=<n>` | reconfigure the encode pipeline (may restart the Anland consumer) |
 | `SET` | `foreground=off\|focused\|session`, `stops=<comma-separated>` | foreground scheduling |
-| `KEYFRAME` | — | force an IDR on the next frame |
+| `KEYFRAME` | — | request an IDR; requests within 750 ms are coalesced (`keyframe=coalesced`) |
 | `TEST` | `hdr=0\|1` | switch to the test-pattern source |
 | `PING` | — | returns `pong=1` |
 | `DISCONNECT` | — | drop the active session |

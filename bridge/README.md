@@ -108,7 +108,7 @@ Anland v3 carries Android HAL pixel-format numbers in `screen_info.format` and
 | 43 | `RGBA_1010102` | `ABGR2101010` (R in the low 10 bits) |
 
 The bridge allocates its GBM buffers as `DRM_FORMAT_XRGB8888` (SDR) and
-`DRM_FORMAT_XRGB2101010` (HDR), and reports the HAL code that makes the
+`DRM_FORMAT_ABGR2101010` (HDR), and reports the HAL code that makes the
 producer's byte order match: **5** for SDR and **43** for HDR. For HDR this
 means the producer writes an R-low 10:10:10:2 word, so ffmpeg reads the mapped
 BO as `x2bgr10le`; SDR is fed to ffmpeg as `bgra`. This is the only combination
