@@ -167,7 +167,9 @@ bool TcpControl::start(std::string& error) {
     }
     if (::bind(fd, reinterpret_cast<struct sockaddr*>(&address), sizeof(address)) < 0) {
         error = "bind(TCP " + ip_ + ":" + std::to_string(port_) + "): " +
-                std::strerror(errno);
+                std::strerror(errno) +
+                " (another anland-re or service may already be listening; "
+                "stop it or choose a different --alre-port)";
         ::close(fd);
         return false;
     }
