@@ -162,7 +162,7 @@ private:
     ConfigSink config_sink_;
     RecycleSink recycle_sink_;
 
-    std::mutex config_mutex_;
+    mutable std::mutex config_mutex_;
     VideoConfigInfo latest_config_;
 };
 

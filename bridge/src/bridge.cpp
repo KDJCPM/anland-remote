@@ -157,14 +157,17 @@ bool Bridge::init() {
     encoder_.set_config_sink(
         [this](const VideoConfigInfo& info) { on_video_config_published(info); });
 
-    pipeline_.set_hooks([this](const PipelineConfig& cfg, bool ok, const std::string& error) {
+    CapturePipeline::Hooks hooks;
+    hooks.on_state = [this](const PipelineConfig& cfg, bool ok,
+                            const std::string& error) {
         if (ok) {
             std::lock_guard<std::mutex> lock(state_mutex_);
             config_current_ = cfg;
         } else {
             logf("pipeline: configuration not applied: %s", error.c_str());
         }
-    });
+    };
+    pipeline_.set_hooks(std::move(hooks));
 
     std::string error;
     if (!pipeline_.preflight(error)) {
