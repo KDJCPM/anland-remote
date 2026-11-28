@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -340,12 +341,26 @@ void daemon_destroy(daemon_ctx *ctx)
     clear_deposited_fds(ctx);
     client_free(ctx, ctx->consumer);
     client_free(ctx, ctx->producer);
-    if (ctx->listen_fd >= 0)
+    if (ctx->listen_fd >= 0) {
+        /* Only unlink the path if it still refers to *this* daemon's socket.
+         * During a fast restart a new anland-re may already have replaced the
+         * path while this older instance is still shutting down; unlinking
+         * unconditionally would delete the new instance's socket and make all
+         * later consumer connects fail with ECONNREFUSED. */
+        if (ctx->sock_path[0]) {
+            struct stat listener_stat;
+            struct stat path_stat;
+            if (fstat(ctx->listen_fd, &listener_stat) == 0 &&
+                stat(ctx->sock_path, &path_stat) == 0 &&
+                listener_stat.st_dev == path_stat.st_dev &&
+                listener_stat.st_ino == path_stat.st_ino) {
+                unlink(ctx->sock_path);
+            }
+        }
         close(ctx->listen_fd);
+    }
     if (ctx->epoll_fd >= 0)
         close(ctx->epoll_fd);
-    if (ctx->sock_path[0])
-        unlink(ctx->sock_path);
     fprintf(stderr, "daemon: shutdown\n");
     free(ctx);
 }
